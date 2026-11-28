@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Nekos menu
+Comment=Open the app menu (this is the fox button on the taskbar)
+Exec=nekos-menu
+Icon=nekos-start
+Terminal=false
+StartupNotify=false

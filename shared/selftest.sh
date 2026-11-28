@@ -59,6 +59,10 @@ done
 check "Nekos GTK theme built" test -s /usr/share/themes/Nekos/gtk-3.0/gtk.css
 check "Nekos window theme present" test -s /usr/share/themes/Nekos/xfwm4/themerc
 check "wallpaper present" test -s /usr/share/backgrounds/nekos/nekos-wallpaper.png
+check "Nekos app menu is installed" test -x /usr/local/bin/nekos-menu
+check "the fox button opens the Nekos menu" grep -q "nekos-menu.desktop" /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+check "the Windows key opens the Nekos menu" grep -q 'Super_L.*"nekos-menu"' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml
+check "Nekos look module is installed" test -s /usr/local/lib/nekos/nekos_ui.py
 check "rubbish bin icon is installed" test -s /usr/share/icons/Nekos/48x48/places/user-trash.png
 check "paw pointer is installed" test -s /usr/share/icons/Nekos/cursors/left_ptr
 check "paw pointer is the system default" grep -q "Inherits=Nekos" /usr/share/icons/default/index.theme

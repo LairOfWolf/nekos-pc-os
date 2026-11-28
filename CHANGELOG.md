@@ -6,6 +6,31 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.2 - new Settings and app menu (revision `alpha-3`)
+
+Arrives as an update. Sign out and back in afterwards: the taskbar restarts
+once by itself to pick up the new menu.
+
+- **Nekos Settings is redesigned** in the same dark look as the Task
+  Manager, with pages down the left: Overview (version, processor, memory),
+  Updates, Desktop, Sign-in, and More settings, which opens the standard
+  programs for display, sound, network and so on.
+- **New app menu** behind the fox button and the Windows key, made for
+  Nekos OS. On the left, two groups so it is clear what is what: **Nekos**
+  (the programs made for this system, and your favourites) and **Linux
+  apps** (everything else, by category). Pick one and scroll its apps on the
+  right, or just type to search everything. Right-click an app to add it to
+  or take it out of Favourites. Log out, Restart and Shut down are at the
+  bottom. The earlier menu program stays installed but is no longer on the
+  taskbar.
+- **Task Manager, Performance**: the figures under each graph sit in even
+  tiles, and up time reads as "1h 09m 50s".
+- **Task Manager, Memory** shows the memory fitted to the PC (8 GB) as the
+  total. Linux itself can use a little less, because the hardware keeps a
+  slice; that part is listed as "Hardware use".
+- **Task Manager, Network** blurs the IP address until you click it, so it
+  is not read off the screen or caught in a screenshot by accident.
+
 ## 0.4.1 - bin, paw and taskbar (revision `alpha-2`)
 
 Arrives as an update. Sign out and back in afterwards to see the new icon

@@ -99,6 +99,12 @@ window.nk-tm { background-color: #0b1220; color: #d7e3f7; }
     min-width: 6px; min-height: 6px; border: 2px solid transparent; }
 .nk-tm scrollbar slider:hover { background-color: rgba(255,255,255,0.34); }
 .nk-tm separator { background-color: rgba(255,255,255,0.08); min-height: 1px; min-width: 1px; }
+.nk-tm .nk-stat { background-color: #0e1629; border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 9px; padding: 8px 11px; }
+.nk-tm .nk-stat:hover { border-color: rgba(255,255,255,0.14); }
+.nk-tm .nk-stat .nk-value { font-size: 12pt; font-weight: 600; color: #ffffff; }
+.nk-tm .nk-stat.nk-private:hover { border-color: rgba(47,217,230,0.45); }
+.nk-tm .nk-stat label.nk-blur { color: transparent; text-shadow: 0 0 8px rgba(255,255,255,0.9); }
 .nk-tm .nk-tag { background-color: rgba(255,255,255,0.08); border-radius: 6px; padding: 1px 7px;
     color: #9fb0cc; font-size: 8pt; }
 """
@@ -122,11 +128,14 @@ def fmt_rate(bps):
 
 
 def fmt_uptime(seconds):
-    seconds = int(seconds)
-    days, rest = divmod(seconds, 86400)
+    days, rest = divmod(int(seconds), 86400)
     hours, rest = divmod(rest, 3600)
     minutes, secs = divmod(rest, 60)
-    return "%d:%02d:%02d:%02d" % (days, hours, minutes, secs)
+    if days:
+        return "%dd %dh %02dm" % (days, hours, minutes)
+    if hours:
+        return "%dh %02dm %02ds" % (hours, minutes, secs)
+    return "%dm %02ds" % (minutes, secs)
 
 
 def read_first(path):
@@ -169,6 +178,32 @@ def cpu_speed_mhz():
         pass
     raw = read_first("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")
     return int(raw) / 1000.0 if raw.isdigit() else 0.0
+
+
+def installed_memory(usable):
+    """Memory fitted to the PC, in bytes.
+
+    The kernel's own total (MemTotal) is always a little less than what is
+    fitted: firmware and graphics keep a slice before Linux starts, so 8 GB
+    shows as about 7.8 GB. The memory blocks the kernel has brought online add
+    up to the fitted size; where that is not available, the total is rounded
+    up to the next size memory comes in.
+    """
+    try:
+        base = "/sys/devices/system/memory"
+        block = int(read_first(base + "/block_size_bytes"), 16)
+        online = sum(block for name in os.listdir(base)
+                     if name.startswith("memory") and read_first("%s/%s/online" % (base, name)) == "1")
+        if usable <= online <= usable * 1.2:
+            return online
+    except (OSError, ValueError):
+        pass
+    gib = usable / 1073741824.0
+    for step in (0.25, 0.5, 1, 2, 4, 8, 16):
+        fitted = -(-gib // step) * step
+        if step >= gib / 16.0 and fitted <= gib * 1.1:
+            return int(fitted * 1073741824)
+    return usable
 
 
 def read_temperature():
@@ -873,6 +908,11 @@ class PerformancePage(Gtk.Box):
         self.sampler = window.sampler
         self.model = cpu_model()
         self.boot = psutil.boot_time()
+        self.fitted_memory = installed_memory(psutil.virtual_memory().total)
+        # The network address stays blurred until it is clicked.
+        self.address_shown = False
+        self.address_label = None
+        self.address_hint = None
         sampler = self.sampler
         self.resources = [
             {"key": "cpu", "title": "CPU", "colour": CYAN, "unit": "% Utilisation",
@@ -946,7 +986,8 @@ class PerformancePage(Gtk.Box):
         self.legend = label("", "nk-small")
         self.legend.set_use_markup(True)
         detail.pack_start(self.legend, False, False, 0)
-        self.stats = Gtk.Grid(column_spacing=34, row_spacing=10)
+        self.stats = Gtk.Grid(column_spacing=10, row_spacing=10)
+        self.stats.set_column_homogeneous(True)
         detail.pack_start(self.stats, False, False, 6)
         self.pack_start(detail, True, True, 0)
         self.stat_labels = []
@@ -971,7 +1012,24 @@ class PerformancePage(Gtk.Box):
         for child in self.stats.get_children():
             self.stats.remove(child)
         self.stat_labels = []
+        self.address_label = None
+        self.address_hint = None
         self.update()
+
+    def on_address_clicked(self, _box, _event):
+        self.address_shown = not self.address_shown
+        self.show_address()
+        return True
+
+    def show_address(self):
+        if self.address_label is None:
+            return
+        ctx = self.address_label.get_style_context()
+        if self.address_shown:
+            ctx.remove_class("nk-blur")
+        else:
+            ctx.add_class("nk-blur")
+        self.address_hint.set_text("IPv4 · shown" if self.address_shown else "IPv4 · hidden")
 
     def describe(self, res):
         """(card line 1, card line 2, subtitle, graph top label, [(name, value)...])"""
@@ -992,11 +1050,15 @@ class PerformancePage(Gtk.Box):
             vm = psutil.virtual_memory()
             swap = psutil.swap_memory()
             used = vm.total - vm.available
-            return ("%s / %s" % (fmt_size(used), fmt_size(vm.total)), "%d%%" % round(vm.percent),
-                    "%s installed" % fmt_size(vm.total), "100%", [
-                ("In use", fmt_size(used)), ("Available", fmt_size(vm.available)),
-                ("Cached", fmt_size(getattr(vm, "cached", 0))), ("Total", fmt_size(vm.total)),
-                ("Swap used", fmt_size(swap.used)), ("Swap size", fmt_size(swap.total))])
+            fitted = self.fitted_memory
+            rows = [("In use", fmt_size(used)), ("Available", fmt_size(vm.available)),
+                    ("Cached", fmt_size(getattr(vm, "cached", 0))), ("Total", fmt_size(fitted))]
+            if fitted > vm.total:
+                # What the firmware and graphics keep for themselves.
+                rows.append(("Hardware use", fmt_size(fitted - vm.total)))
+            rows += [("Swap used", fmt_size(swap.used)), ("Swap size", fmt_size(swap.total))]
+            return ("%s / %s" % (fmt_size(used), fmt_size(fitted)), "%d%%" % round(vm.percent),
+                    "%s installed" % fmt_size(fitted), "100%", rows)
         if key == "disk":
             try:
                 usage = psutil.disk_usage("/")
@@ -1039,11 +1101,30 @@ class PerformancePage(Gtk.Box):
             self.top.set_text(top)
             if not self.stat_labels:
                 for index, (name, _value) in enumerate(rows):
-                    cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
-                    cell.pack_start(label(name, "nk-dim", "nk-small"), False, False, 0)
-                    value_label = label("", "nk-big", selectable=True)
+                    cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                    cell.get_style_context().add_class("nk-stat")
+                    name_label = label(name, "nk-dim", "nk-small")
+                    name_label.set_ellipsize(Pango.EllipsizeMode.END)
+                    cell.pack_start(name_label, False, False, 0)
+                    private = name == "IPv4 address"
+                    # (Not selectable when private: a click there shows or hides it.)
+                    value_label = label("", "nk-value", selectable=not private)
                     cell.pack_start(value_label, False, False, 0)
-                    self.stats.attach(cell, index % 4, index // 4, 1, 1)
+                    if private:
+                        # Hidden until clicked, so it is not read off the screen
+                        # or caught in a screenshot by accident.
+                        cell.get_style_context().add_class("nk-private")
+                        holder = Gtk.EventBox()
+                        holder.set_visible_window(False)
+                        holder.set_above_child(True)    # the click is for the tile, not the text
+                        holder.add(cell)
+                        holder.connect("button-press-event", self.on_address_clicked)
+                        holder.set_tooltip_text("Click to show or hide the address")
+                        self.address_label, self.address_hint = value_label, name_label
+                        self.show_address()
+                        self.stats.attach(holder, index % 4, index // 4, 1, 1)
+                    else:
+                        self.stats.attach(cell, index % 4, index // 4, 1, 1)
                     self.stat_labels.append(value_label)
                 self.stats.show_all()
             for value_label, (_name, value) in zip(self.stat_labels, rows):
@@ -1186,7 +1267,7 @@ class TaskManager(Gtk.ApplicationWindow):
     def __init__(self, app, page):
         super().__init__(application=app, title="Task Manager")
         self.set_icon_name("nekos-taskmanager")
-        self.set_default_size(900, 640)
+        self.set_default_size(980, 660)
         self.get_style_context().add_class("nk-tm")
         provider = Gtk.CssProvider()
         provider.load_from_data(CSS)

@@ -1,0 +1,486 @@
+#!/usr/bin/env python3
+"""The Nekos app menu: what the fox button on the taskbar opens.
+
+Two groups on the left, so it is clear what is what:
+
+    NEKOS        the programs made for Nekos OS, and your favourites
+    LINUX APPS   everything else installed on the PC, by category
+
+Pick a group on the left, scroll its apps on the right, or just start
+typing to search everything.
+
+    nekos-menu                open the menu, or close it if it is open
+    nekos-menu --background   start without showing (done at sign-in, so the
+                              first click opens it at once)
+
+One copy keeps running in the background; starting it again only toggles it.
+Favourites are kept in ~/.config/nekos/menu-favourites (right-click an app).
+"""
+import getpass
+import os
+import pwd
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, "/usr/local/lib/nekos")
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+
+try:
+    gi.require_version("GdkX11", "3.0")
+    from gi.repository import GdkX11  # noqa: E402
+except (ValueError, ImportError):
+    GdkX11 = None
+
+import nekos_ui as ui  # noqa: E402
+from nekos_ui import label  # noqa: E402
+
+WIDTH, HEIGHT = 640, 580
+FAVOURITES_FILE = os.path.join(GLib.get_user_config_dir(), "nekos", "menu-favourites")
+DEFAULT_FAVOURITES = (
+    "chromium.desktop", "nekos-chatgpt.desktop", "thunar.desktop", "nekos-terminal.desktop",
+    "org.xfce.mousepad.desktop", "libreoffice-writer.desktop", "libreoffice-calc.desktop",
+    "vlc.desktop", "xfce-settings-manager.desktop")
+
+# Linux app categories: (key, title, icon, desktop-file categories that belong to it).
+# The first match wins, so an app appears in one place.
+CATEGORIES = (
+    ("settings", "Settings", "preferences-system", ("Settings", "DesktopSettings", "HardwareSettings")),
+    ("internet", "Internet", "applications-internet", ("Network", "WebBrowser", "Email")),
+    ("office", "Office", "applications-office", ("Office",)),
+    ("multimedia", "Multimedia", "applications-multimedia", ("AudioVideo", "Audio", "Video")),
+    ("graphics", "Graphics", "applications-graphics", ("Graphics",)),
+    ("games", "Games", "applications-games", ("Game",)),
+    ("development", "Development", "applications-development", ("Development",)),
+    ("education", "Education", "applications-science", ("Education", "Science")),
+    ("system", "System", "applications-system", ("System",)),
+    ("accessories", "Accessories", "applications-accessories", ("Utility", "Accessibility", "Core")),
+)
+OTHER = ("other", "Other", "applications-other")
+# The order they are listed in.
+CATEGORY_ORDER = ("accessories", "graphics", "internet", "multimedia", "office", "games", "development",
+                  "education", "settings", "system", "other")
+
+SESSION = (("Log out", "system-log-out-symbolic", ["xfce4-session-logout", "--logout"], False),
+           ("Restart", "system-reboot-symbolic", ["xfce4-session-logout", "--reboot"], False),
+           ("Shut down", "system-shutdown-symbolic", ["xfce4-session-logout", "--halt"], True))
+
+
+def is_nekos(app):
+    return (app.get_id() or "").startswith("nekos-")
+
+
+def category_of(app):
+    listed = set(filter(None, (app.get_categories() or "").split(";")))
+    for key, _title, _icon, names in CATEGORIES:
+        if listed.intersection(names):
+            return key
+    return OTHER[0]
+
+
+class Menu(Gtk.Window):
+    def __init__(self, application):
+        super().__init__(application=application, title="Nekos menu")
+        self.set_decorated(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_keep_above(True)
+        self.set_resizable(False)
+        self.set_default_size(WIDTH, HEIGHT)
+        self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        self.stick()
+        self.get_style_context().add_class("nk")
+        self.get_style_context().add_class("nk-menu")
+        ui.apply_css()
+
+        self.apps = []
+        self.sections = {}          # key -> list of apps
+        self.current = "favourites"
+        self.hidden_at = 0.0
+        self.favourites = self.load_favourites()
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(outer)
+
+        # --- search -----------------------------------------------------------
+        top = Gtk.Box()
+        top.set_border_width(12)
+        self.search = Gtk.SearchEntry()
+        self.search.set_placeholder_text("Type to search apps")
+        self.search.connect("search-changed", self.on_search)
+        self.search.connect("activate", self.on_search_activate)
+        top.pack_start(self.search, True, True, 0)
+        outer.pack_start(top, False, False, 0)
+        outer.pack_start(Gtk.Separator(), False, False, 0)
+
+        # --- groups (left) and apps (right) -------------------------------------
+        middle = Gtk.Box()
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        side.get_style_context().add_class("nk-side")
+        side.set_size_request(196, -1)
+        self.groups = Gtk.ListBox()
+        self.groups.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.groups.set_header_func(self.group_header)
+        self.groups.connect("row-selected", self.on_group)
+        group_scroller = Gtk.ScrolledWindow()
+        group_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        group_scroller.add(self.groups)
+        side.pack_start(group_scroller, True, True, 6)
+        middle.pack_start(side, False, False, 0)
+
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.heading = label("", "nk-section")
+        self.heading.set_margin_start(18)
+        self.heading.set_margin_top(12)
+        self.heading.set_margin_bottom(4)
+        right.pack_start(self.heading, False, False, 0)
+        self.list = Gtk.ListBox()
+        self.list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.list.set_activate_on_single_click(True)
+        self.list.connect("row-activated", self.on_app_activated)
+        self.list.connect("button-press-event", self.on_app_button)
+        self.empty = label("", "nk-dim", xalign=0.5, wrap=True)
+        self.empty.set_margin_top(60)
+        self.empty.show()
+        self.list.set_placeholder(self.empty)
+        self.scroller = Gtk.ScrolledWindow()
+        self.scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.scroller.add(self.list)
+        right.pack_start(self.scroller, True, True, 0)
+        middle.pack_start(right, True, True, 0)
+        outer.pack_start(middle, True, True, 0)
+        outer.pack_start(Gtk.Separator(), False, False, 0)
+
+        # --- who is signed in, and the session buttons --------------------------
+        bottom = Gtk.Box(spacing=10)
+        bottom.set_border_width(10)
+        bottom.pack_start(self.avatar(), False, False, 0)
+        bottom.pack_start(label(self.full_name(), "nk-head", ellipsize=True), True, True, 0)
+        settings = self.icon_button("emblem-system-symbolic", "Nekos Settings",
+                                    lambda _b: self.run(["nekos-settings"]))
+        bottom.pack_end(self.session_buttons(), False, False, 0)
+        bottom.pack_end(settings, False, False, 0)
+        outer.pack_start(bottom, False, False, 0)
+
+        self.connect("key-press-event", self.on_key)
+        self.connect("focus-out-event", self.on_focus_out)
+        self.connect("delete-event", lambda *_a: self.hide() or True)
+        Gio.AppInfoMonitor.get().connect("changed", lambda _m: self.reload())
+        self.reload()
+        outer.show_all()
+
+    # --- pieces --------------------------------------------------------------
+    def full_name(self):
+        try:
+            name = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0].strip()
+        except (KeyError, IndexError):
+            name = ""
+        return name or getpass.getuser()
+
+    def avatar(self):
+        face = os.path.expanduser("~/.face")
+        return ui.icon(face if os.path.isfile(face) else "nekos-fox", 30, "nekos-fox")
+
+    def icon_button(self, icon_name, tooltip, handler, danger=False):
+        button = Gtk.Button()
+        button.add(Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.LARGE_TOOLBAR))
+        button.get_style_context().add_class("nk-flat")
+        if danger:
+            button.get_style_context().add_class("nk-danger")
+        button.set_tooltip_text(tooltip)
+        button.connect("clicked", handler)
+        return button
+
+    def session_buttons(self):
+        box = Gtk.Box(spacing=2)
+        for title, icon_name, command, danger in SESSION:
+            box.pack_start(self.icon_button(icon_name, title, lambda _b, c=command: self.run(c), danger),
+                           False, False, 0)
+        return box
+
+    def run(self, command):
+        self.hide()
+        try:
+            subprocess.Popen(command, start_new_session=True)
+        except OSError:
+            pass
+
+    # --- favourites ----------------------------------------------------------
+    def load_favourites(self):
+        try:
+            with open(FAVOURITES_FILE, encoding="utf-8") as fh:
+                return [line.strip() for line in fh if line.strip()]
+        except OSError:
+            return list(DEFAULT_FAVOURITES)
+
+    def save_favourites(self):
+        os.makedirs(os.path.dirname(FAVOURITES_FILE), exist_ok=True)
+        with open(FAVOURITES_FILE, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(self.favourites) + "\n")
+
+    def toggle_favourite(self, app):
+        app_id = app.get_id()
+        if app_id in self.favourites:
+            self.favourites.remove(app_id)
+        else:
+            self.favourites.append(app_id)
+        self.save_favourites()
+        self.build_sections()
+        self.show_section(self.current)
+
+    # --- the app lists ---------------------------------------------------------
+    def reload(self):
+        # (The fox button's own launcher is not an app to list. It cannot be
+        # marked hidden in its desktop file: the taskbar refuses hidden ones.)
+        self.apps = sorted((app for app in Gio.AppInfo.get_all()
+                            if app.should_show() and app.get_id() != "nekos-menu.desktop"),
+                           key=lambda app: (app.get_display_name() or "").lower())
+        self.build_sections()
+        self.build_groups()
+        self.show_section(self.current if self.current in self.sections else "favourites")
+
+    def build_sections(self):
+        by_id = {app.get_id(): app for app in self.apps}
+        sections = {"nekos": [app for app in self.apps if is_nekos(app)],
+                    "favourites": [by_id[i] for i in self.favourites if i in by_id],
+                    "all": [app for app in self.apps if not is_nekos(app)]}
+        for app in sections["all"]:
+            sections.setdefault(category_of(app), []).append(app)
+        self.sections = sections
+
+    def build_groups(self):
+        for row in self.groups.get_children():
+            self.groups.remove(row)
+        titles = {key: (title, icon_name) for key, title, icon_name, _names in CATEGORIES}
+        titles[OTHER[0]] = OTHER[1:]
+        entries = [("nekos", "Nekos", "nekos-fox", "NEKOS"),
+                   ("favourites", "Favourites", "starred", "NEKOS"),
+                   ("all", "All apps", "view-app-grid-symbolic", "LINUX APPS")]
+        entries += [(key,) + tuple(titles[key]) + ("LINUX APPS",)
+                    for key in CATEGORY_ORDER if self.sections.get(key)]
+        for key, title, icon_name, group in entries:
+            row = Gtk.ListBoxRow()
+            row.key, row.group, row.title = key, group, title
+            line = Gtk.Box(spacing=10)
+            line.pack_start(ui.icon(icon_name, 22, "applications-other"), False, False, 0)
+            line.pack_start(label(title), True, True, 0)
+            line.pack_end(label(str(len(self.sections.get(key, []))), "nk-dim", "nk-small"), False, False, 0)
+            row.add(line)
+            self.groups.add(row)
+        self.groups.show_all()
+
+    def group_header(self, row, before):
+        """The NEKOS / LINUX APPS captions above each group of rows."""
+        if before is None or before.group != row.group:
+            caption = label(row.group, "nk-section")
+            caption.set_margin_start(14)
+            caption.set_margin_top(12 if before is not None else 4)
+            caption.set_margin_bottom(4)
+            row.set_header(caption)
+        else:
+            row.set_header(None)
+
+    def on_group(self, _box, row):
+        if row is not None and not self.search.get_text():
+            self.show_section(row.key, select_group=False)
+
+    def show_section(self, key, select_group=True):
+        self.current = key
+        if select_group:
+            for row in self.groups.get_children():
+                if row.key == key:
+                    self.groups.select_row(row)
+        title = next((row.title for row in self.groups.get_children() if row.key == key), "")
+        self.fill(self.sections.get(key, []), title.upper(),
+                  "Right-click any app to add it here." if key == "favourites" else "Nothing here yet.")
+
+    def fill(self, apps, heading, empty_text):
+        self.heading.set_text(heading)
+        self.empty.set_text(empty_text)
+        for row in self.list.get_children():
+            self.list.remove(row)
+        for app in apps:
+            row = Gtk.ListBoxRow()
+            row.app = app
+            line = Gtk.Box(spacing=12)
+            gicon = app.get_icon()
+            image = Gtk.Image()
+            if gicon is not None:
+                image.set_from_gicon(gicon, Gtk.IconSize.DND)
+            else:
+                image.set_from_icon_name("application-x-executable", Gtk.IconSize.DND)
+            image.set_pixel_size(32)
+            line.pack_start(image, False, False, 0)
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+            text.pack_start(label(app.get_display_name() or "", ellipsize=True), False, False, 0)
+            detail = app.get_description() or ""
+            if detail:
+                text.pack_start(label(detail, "nk-dim", "nk-small", ellipsize=True), False, False, 0)
+            line.pack_start(text, True, True, 0)
+            row.add(line)
+            self.list.add(row)
+        self.list.show_all()
+        adjustment = self.scroller.get_vadjustment()
+        if adjustment is not None:
+            adjustment.set_value(0)
+
+    # --- search ----------------------------------------------------------------
+    def on_search(self, entry):
+        words = entry.get_text().lower().split()
+        if not words:
+            self.show_section(self.current)
+            return
+
+        def text_of(app):
+            parts = [app.get_display_name(), app.get_name(), app.get_description(),
+                     app.get_executable(), " ".join(app.get_keywords() or []) if hasattr(app, "get_keywords") else ""]
+            return " ".join(p for p in parts if p).lower()
+
+        found = [app for app in self.apps if all(word in text_of(app) for word in words)]
+        # Names that start with what was typed come first.
+        found.sort(key=lambda app: (not (app.get_display_name() or "").lower().startswith(words[0]),
+                                    (app.get_display_name() or "").lower()))
+        self.groups.unselect_all()
+        self.fill(found, "SEARCH RESULTS", "No app matches that.")
+        first = self.list.get_row_at_index(0)
+        if first is not None:
+            self.list.select_row(first)
+
+    def on_search_activate(self, _entry):
+        row = self.list.get_selected_row() or self.list.get_row_at_index(0)
+        if row is not None:
+            self.launch(row.app)
+
+    # --- starting apps -----------------------------------------------------------
+    def launch(self, app):
+        self.hide()
+        try:
+            app.launch([], Gdk.Display.get_default().get_app_launch_context())
+        except GLib.Error:
+            pass
+
+    def on_app_activated(self, _box, row):
+        self.launch(row.app)
+
+    def on_app_button(self, box, event):
+        if event.button != 3:
+            return False
+        row = box.get_row_at_y(int(event.y))
+        if row is None:
+            return True
+        box.select_row(row)
+        menu = Gtk.Menu()
+        start = Gtk.MenuItem(label="Open")
+        start.connect("activate", lambda _i: self.launch(row.app))
+        menu.append(start)
+        favourite = Gtk.MenuItem(label="Remove from Favourites" if row.app.get_id() in self.favourites
+                                 else "Add to Favourites")
+        favourite.connect("activate", lambda _i: self.toggle_favourite(row.app))
+        menu.append(favourite)
+        menu.show_all()
+        self.menu_open = True
+        menu.connect("deactivate", lambda _m: GLib.timeout_add(150, self.menu_closed))
+        menu.popup_at_pointer(event)
+        return True
+
+    menu_open = False
+
+    def menu_closed(self):
+        self.menu_open = False
+        return False
+
+    # --- showing and hiding ----------------------------------------------------
+    def place(self):
+        """Bottom-left corner of the screen the pointer is on, above the taskbar."""
+        display = Gdk.Display.get_default()
+        try:
+            _screen, x, y = display.get_default_seat().get_pointer().get_position()
+            monitor = display.get_monitor_at_point(x, y)
+        except (AttributeError, TypeError):
+            monitor = display.get_primary_monitor() or display.get_monitor(0)
+        area = monitor.get_workarea()
+        height = min(HEIGHT, area.height - 8)
+        self.resize(WIDTH, height)
+        self.move(area.x + 2, area.y + area.height - height - 2)
+
+    def open(self):
+        self.search.set_text("")
+        self.show_section("favourites")
+        self.place()
+        self.show()
+        stamp = Gdk.CURRENT_TIME
+        window = self.get_window()
+        if GdkX11 is not None and isinstance(window, GdkX11.X11Window):
+            stamp = GdkX11.x11_get_server_time(window)
+        self.present_with_time(stamp)
+        self.search.grab_focus()
+
+    def toggle(self):
+        if self.get_visible():
+            self.hide()
+        elif time.monotonic() - self.hidden_at > 0.35:
+            # (A click on the fox button while the menu is open first takes the
+            # focus away, which hides it; that click must not open it again.)
+            self.open()
+
+    def hide(self):
+        self.hidden_at = time.monotonic()
+        super().hide()
+
+    def on_focus_out(self, _window, _event):
+        if not self.menu_open:
+            self.hide()
+        return False
+
+    def on_key(self, _window, event):
+        key = event.keyval
+        if key == Gdk.KEY_Escape:
+            if self.search.get_text():
+                self.search.set_text("")
+            else:
+                self.hide()
+            return True
+        if key in (Gdk.KEY_Down, Gdk.KEY_Up) and self.search.is_focus():
+            rows = self.list.get_children()
+            if rows:
+                selected = self.list.get_selected_row()
+                index = rows.index(selected) if selected in rows else -1
+                index = max(0, min(len(rows) - 1, index + (1 if key == Gdk.KEY_Down else -1)))
+                self.list.select_row(rows[index])
+                rows[index].grab_focus()
+            return True
+        if key in (Gdk.KEY_Super_L, Gdk.KEY_Super_R):
+            self.hide()
+            return True
+        # Typing anywhere goes to the search box.
+        if not self.search.is_focus() and event.string and event.string.isprintable() \
+                and not event.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK):
+            self.search.grab_focus()
+            self.search.set_position(-1)
+            return self.search.handle_event(event) if hasattr(self.search, "handle_event") else False
+        return False
+
+
+class Application(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="os.nekos.Menu", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.menu = None
+
+    def do_command_line(self, command_line):
+        background = "--background" in command_line.get_arguments()[1:]
+        if self.menu is None:
+            self.menu = Menu(self)
+            self.hold()         # keep running while the menu is hidden
+            if not background:
+                self.menu.open()
+        elif not background:
+            self.menu.toggle()
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(Application().run(sys.argv))

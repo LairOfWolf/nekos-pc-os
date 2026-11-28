@@ -63,4 +63,31 @@ if [ ! -e "$conf/launcher-names-set" ]; then
     : > "$conf/launcher-names-set"
 fi
 
+# The app menu: accounts made before 0.4.2 still have the earlier menu behind
+# the fox button and on the Windows key. Point both at the Nekos menu once; a
+# taskbar or shortcut you changed yourself is left alone.
+if [ ! -e "$conf/menu-set" ] && command -v xfconf-query >/dev/null 2>&1; then
+    moved=0
+    for prop in $(xfconf-query -c xfce4-panel -p /plugins -l 2>/dev/null | grep -E '^/plugins/plugin-[0-9]+$'); do
+        if [ "$(xfconf-query -c xfce4-panel -p "$prop" 2>/dev/null)" = whiskermenu ]; then
+            xfconf-query -c xfce4-panel -p "$prop" -rR
+            xfconf-query -c xfce4-panel -p "$prop" -n -t string -s launcher
+            xfconf-query -c xfce4-panel -p "$prop/items" -n -a -t string -s nekos-menu.desktop
+            xfconf-query -c xfce4-panel -p "$prop/show-label" -n -t bool -s false
+            xfconf-query -c xfce4-panel -p "$prop/disable-tooltips" -n -t bool -s true
+            moved=1
+        fi
+    done
+    key='/commands/custom/Super_L'
+    if [ "$(xfconf-query -c xfce4-keyboard-shortcuts -p "$key" 2>/dev/null)" = xfce4-popup-whiskermenu ]; then
+        xfconf-query -c xfce4-keyboard-shortcuts -p "$key" -s nekos-menu
+    fi
+    if [ "$moved" = 1 ]; then
+        # The taskbar reads its buttons when it starts: start it again, once
+        # it has finished coming up.
+        (sleep 4; xfce4-panel -r >/dev/null 2>&1) &
+    fi
+    : > "$conf/menu-set"
+fi
+
 exit 0

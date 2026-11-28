@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Nekos menu
+Comment=Keeps the app menu ready so the first click opens it at once
+Exec=nekos-menu --background
+Icon=nekos-start
+StartupNotify=false
+NoDisplay=true

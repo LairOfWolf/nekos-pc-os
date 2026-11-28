@@ -42,42 +42,13 @@
   </property>
 
   <property name="plugins" type="empty">
-    <!-- Searchable Start-style app menu -->
-    <property name="plugin-1" type="string" value="whiskermenu">
-      <property name="button-icon" type="string" value="nekos-start"/>
-      <property name="button-title" type="string" value="Start"/>
-      <property name="show-button-title" type="bool" value="false"/>
-      <property name="show-button-icon" type="bool" value="true"/>
-      <property name="position-search-alternate" type="bool" value="true"/>
-      <property name="position-commands-alternate" type="bool" value="true"/>
-      <property name="position-categories-alternate" type="bool" value="true"/>
-      <property name="launcher-show-description" type="bool" value="false"/>
-      <property name="launcher-show-tooltip" type="bool" value="true"/>
-      <property name="hover-switch-category" type="bool" value="false"/>
-      <property name="recent-items-max" type="int" value="8"/>
-      <property name="menu-width" type="int" value="470"/>
-      <property name="menu-height" type="int" value="560"/>
-      <property name="menu-opacity" type="int" value="100"/>
-      <property name="show-command-settings" type="bool" value="true"/>
-      <property name="show-command-lockscreen" type="bool" value="false"/>
-      <property name="show-command-switchuser" type="bool" value="false"/>
-      <property name="show-command-logoutuser" type="bool" value="true"/>
-      <property name="show-command-restart" type="bool" value="true"/>
-      <property name="show-command-shutdown" type="bool" value="true"/>
-      <property name="show-command-logout" type="bool" value="false"/>
-      <property name="confirm-session-command" type="bool" value="true"/>
-      <property name="favorites" type="array">
-        <value type="string" value="chromium.desktop"/>
-        <value type="string" value="nekos-chatgpt.desktop"/>
-        <value type="string" value="thunar.desktop"/>
-        <value type="string" value="nekos-terminal.desktop"/>
-        <value type="string" value="org.xfce.mousepad.desktop"/>
-        <value type="string" value="libreoffice-writer.desktop"/>
-        <value type="string" value="libreoffice-calc.desktop"/>
-        <value type="string" value="vlc.desktop"/>
-        <value type="string" value="xfce-settings-manager.desktop"/>
-        <value type="string" value="nekos-settings.desktop"/>
+    <!-- The fox button: opens the Nekos app menu (/usr/local/bin/nekos-menu) -->
+    <property name="plugin-1" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="nekos-menu.desktop"/>
       </property>
+      <property name="show-label" type="bool" value="false"/>
+      <property name="disable-tooltips" type="bool" value="true"/>
     </property>
 
     <property name="plugin-2" type="string" value="separator">
