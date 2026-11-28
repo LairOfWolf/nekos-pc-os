@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=App Store
+GenericName=Install apps
+Comment=Find and install apps (Bazaar, from Flathub)
+Exec=nekos-appstore
+Icon=system-software-install
+Terminal=false
+Categories=System;PackageManager;
+Keywords=apps;store;install;software;flatpak;flathub;bazaar;download;games;
+StartupNotify=true

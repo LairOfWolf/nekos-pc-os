@@ -1,6 +1,6 @@
-# Graphical app stores and graphical package updaters. Nekos OS is
-# maintained with plain apt in a terminal, so these are purged if present
-# and are never installed.
+# Other graphical app stores and graphical package updaters. Nekos OS has
+# one App Store (Bazaar, for Flatpak apps) and plain apt in a terminal, so
+# these are purged if present and are never installed.
 gnome-software
 plasma-discover
 synaptic

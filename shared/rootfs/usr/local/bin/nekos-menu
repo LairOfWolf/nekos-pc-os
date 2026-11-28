@@ -42,7 +42,8 @@ from nekos_ui import label  # noqa: E402
 WIDTH, HEIGHT = 640, 580
 FAVOURITES_FILE = os.path.join(GLib.get_user_config_dir(), "nekos", "menu-favourites")
 DEFAULT_FAVOURITES = (
-    "chromium.desktop", "nekos-chatgpt.desktop", "thunar.desktop", "nekos-terminal.desktop",
+    "chromium.desktop", "nekos-chatgpt.desktop", "nekos-appstore.desktop", "thunar.desktop",
+    "nekos-terminal.desktop",
     "org.xfce.mousepad.desktop", "libreoffice-writer.desktop", "libreoffice-calc.desktop",
     "vlc.desktop", "xfce-settings-manager.desktop")
 
@@ -64,6 +65,10 @@ OTHER = ("other", "Other", "applications-other")
 # The order they are listed in.
 CATEGORY_ORDER = ("accessories", "graphics", "internet", "multimedia", "office", "games", "development",
                   "education", "settings", "system", "other")
+
+# Not listed as apps: the fox button's own launcher, and Bazaar's own entry
+# (it is in the Nekos group as "App Store").
+NOT_LISTED = {"nekos-menu.desktop", "io.github.kolunmi.Bazaar.desktop"}
 
 SESSION = (("Log out", "system-log-out-symbolic", ["xfce4-session-logout", "--logout"], False),
            ("Restart", "system-reboot-symbolic", ["xfce4-session-logout", "--reboot"], False),
@@ -237,7 +242,7 @@ class Menu(Gtk.Window):
         # (The fox button's own launcher is not an app to list. It cannot be
         # marked hidden in its desktop file: the taskbar refuses hidden ones.)
         self.apps = sorted((app for app in Gio.AppInfo.get_all()
-                            if app.should_show() and app.get_id() != "nekos-menu.desktop"),
+                            if app.should_show() and app.get_id() not in NOT_LISTED),
                            key=lambda app: (app.get_display_name() or "").lower())
         self.build_sections()
         self.build_groups()

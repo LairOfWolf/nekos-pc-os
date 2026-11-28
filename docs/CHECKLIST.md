@@ -92,6 +92,13 @@ sudo apt install gnome-mines
 These need the Intel/AMD (amd64, x86-64) download of an app; files built for
 ARM computers are refused with an explanation.
 
+## 7b2. App Store
+
+- [ ] **App Store** is in the app menu's Nekos group and Favourites. It opens
+      Bazaar (on a PC that does not have it yet, it offers to download it).
+- [ ] Search for an app, install it, and it appears in the app menu.
+      Removing it in the App Store takes it out again.
+
 ## 7c. Updates
 
 See [UPDATES.md](UPDATES.md). No account or token is needed.

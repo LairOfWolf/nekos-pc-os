@@ -1,0 +1,21 @@
+#!/bin/sh
+# App Store: find and install apps with a few clicks.
+#
+# The store itself is Bazaar, an app from Flathub that installs Flatpak apps
+# (the same source "flatpak install flathub <app>" uses). Nekos OS installs
+# it with an update; on a PC that does not have it yet, this offers to fetch
+# it the first time App Store is opened.
+#
+# apt in the terminal keeps working as before; the two do not get in each
+# other's way.
+APP=io.github.kolunmi.Bazaar
+
+if ! command -v flatpak >/dev/null 2>&1; then
+    echo "Flatpak is not installed on this system." >&2
+    exit 1
+fi
+if flatpak info "$APP" >/dev/null 2>&1; then
+    exec flatpak run "$APP" "$@"
+fi
+exec xfce4-terminal --disable-server --icon=system-software-install \
+    --title "App Store" -x /usr/local/lib/nekos/appstore-install

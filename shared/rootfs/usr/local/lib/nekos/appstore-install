@@ -1,0 +1,29 @@
+#!/bin/sh
+# Fetches the App Store (Bazaar) from Flathub, in a terminal window so the
+# download is visible. Opened by nekos-appstore when it is not installed yet.
+APP=io.github.kolunmi.Bazaar
+pause() { printf '\nPress Enter to close this window.'; read -r _; }
+
+echo "The App Store is not on this computer yet."
+echo
+echo "It is downloaded once, from Flathub (the store's name is Bazaar). It is a"
+echo "large download and takes about 1.6 GB of disk, because it brings the parts"
+echo "that Flatpak apps share. It needs an internet connection and your password."
+echo
+printf 'Download and install it now? [Y/n] '
+read -r answer
+case $answer in n|N|no|NO) echo "Nothing was installed."; pause; exit 0 ;; esac
+
+echo
+if sudo flatpak install --system -y flathub "$APP"; then
+    echo
+    echo "Installed. Opening the App Store..."
+    (setsid flatpak run "$APP" >/dev/null 2>&1 &)
+    sleep 3
+    exit 0
+fi
+echo
+echo "The App Store could not be installed. Check the internet connection and"
+echo "open App Store again to retry."
+pause
+exit 1

@@ -6,6 +6,26 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.3 - App Store (revision `alpha-4`)
+
+Arrives as an update. This one takes longer than usual: it downloads the
+App Store and the parts Flatpak apps share (once; about 1.6 GB on disk).
+
+- **App Store.** A new entry in the app menu (Nekos group and Favourites)
+  opens **Bazaar**, a store for finding and installing apps with a few
+  clicks. Apps come from Flathub as Flatpaks; `update` keeps them current
+  along with everything else. If the download did not happen during the
+  update (no connection, say), App Store offers it the first time it is
+  opened.
+- Nekos OS used to have no graphical app store on purpose. The App Store
+  replaces that rule; other stores and graphical updaters are still not
+  installed, and `apt` in the terminal works as before.
+- **Games**: Steam, Heroic and Lutris can be installed from the App Store.
+  They need Nekos OS installed on the PC itself (not a virtual machine) and
+  work best with Intel or AMD graphics; see "Games" in the README.
+- The installer image does not carry the App Store (it would add well over
+  1 GB). A fresh install gets it the first time App Store is opened.
+
 ## 0.4.2 - new Settings and app menu (revision `alpha-3`)
 
 Arrives as an update. Sign out and back in afterwards: the taskbar restarts
@@ -116,4 +136,4 @@ published under the project's earlier name.
   `.AppImage` runs after asking once, and Flatpak is set up with Flathub.
 - **Everyday apps**: Chromium with a ChatGPT shortcut, LibreOffice Writer
   and Calc, VLC, a PDF viewer, an image viewer and a text editor.
-- **No graphical app store or updater**: maintenance is plain `apt`.
+- **Maintenance with plain `apt`** in the terminal (the App Store came later, in 0.4.3).

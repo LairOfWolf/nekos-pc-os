@@ -43,10 +43,24 @@ on that page, under Assets, take the file ending in `-pc-amd64.iso`
   The Nekos layer comes from this repository; no account or token is needed.
 - **Task Manager** (Ctrl+Shift+Esc): running apps and processes, live
   performance graphs and startup apps, in the Nekos look.
-- Maintenance stays standard: `apt search`, `sudo apt install`,
-  `sudo apt remove`. There is no graphical app store or updater.
+- **App Store** (Bazaar) to find and install apps with a few clicks, from
+  Flathub. That includes Steam and other game launchers; see "Games" below.
+- `apt` in the terminal works as on any Debian system: `apt search`,
+  `sudo apt install`, `sudo apt remove`.
 - Apps from outside apt are supported (`.deb`, AppImage, Flatpak with
   Flathub) but none are pre-installed.
+
+## Games
+
+Games that support Linux run, and so do many Windows games through Steam
+(install Steam, Heroic or Lutris from the App Store). What to expect:
+
+- Install Nekos OS on the PC itself. In a virtual machine there is no real
+  graphics card, so games run badly or not at all.
+- Intel and AMD graphics work as shipped.
+- NVIDIA cards only have the basic open driver for now, which is too slow
+  for most games.
+- Some online games with anti-cheat refuse to run on Linux at all.
 
 ## Layout
 
@@ -58,7 +72,7 @@ shared/                 The desktop itself
   install.sh            Turns a minimal Debian-family system into Nekos OS
   selftest.sh           Checks an installed system against this project
   packages.list         Apps and desktop components
-  packages-remove.list  App stores / graphical updaters that are purged
+  packages-remove.list  Other app stores / graphical updaters that are purged
   menu-hidden.list      Duplicate launchers hidden from the app menu
   artwork/              Wallpaper sources
   theme/                GTK theme recipe (colours, taskbar and menu styling)

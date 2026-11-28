@@ -61,7 +61,19 @@ if command -v flatpak >/dev/null 2>&1; then
         || echo "Note: could not add the Flathub source now (no network?)."
 fi
 
-log "Removing graphical app stores and package updaters"
+# The App Store (Bazaar): the one Flatpak app Nekos OS installs itself. Only on
+# an installed, running PC: it is not put into the installer image, where it
+# and the parts it needs would add about 1 GB. A PC that does not have it yet
+# is offered it the first time App Store is opened (nekos-appstore).
+APPSTORE=io.github.kolunmi.Bazaar
+if [ -d /run/systemd/system ] && command -v flatpak >/dev/null 2>&1 \
+        && ! flatpak info --system "$APPSTORE" >/dev/null 2>&1; then
+    log "Installing the App Store (Bazaar, from Flathub; a large first download, about 1.6 GB on disk)"
+    flatpak install --system -y --noninteractive flathub "$APPSTORE" \
+        || echo "Note: the App Store could not be installed now (no network?). It is offered again when you open App Store."
+fi
+
+log "Removing other graphical app stores and package updaters"
 PURGE=()
 while read -r pkg; do
     if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'ok installed'; then
