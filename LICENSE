@@ -1,0 +1,51 @@
+Nekos OS
+Copyright (c) 2026 NekoDev. All rights reserved.
+
+
+WHAT THIS COVERS
+
+Everything made for Nekos OS and kept in this repository: its programs
+(Nekos Settings, Task Manager, the app menu and the other nekos-* tools),
+scripts, settings, themes, documentation, and its artwork (the fox logo,
+wallpapers, icons and mouse pointer), together with the name "Nekos OS".
+
+
+WHAT YOU MAY DO
+
+- Download Nekos OS from its official home,
+  https://github.com/LairOfWolf/nekos-pc-os
+- Install it on your own computers and use it, free of charge.
+- Read the source to see how it works, and change your own installed copy
+  for your own use.
+- View and fork the repository on GitHub in the ways GitHub's own terms of
+  service allow.
+
+
+WHAT YOU MAY NOT DO WITHOUT WRITTEN PERMISSION FROM NEKODEV
+
+- Redistribute Nekos OS or any part of it: for example re-uploading the
+  installer image, the source or the artwork somewhere else.
+- Publish or hand out changed versions of it, or other work built from it.
+- Sell it, or charge for access to it.
+- Use the Nekos OS name, the fox logo or the other artwork for anything else,
+  or in a way that suggests NekoDev made or approves of something they did
+  not.
+
+To ask for permission, open an issue on the GitHub repository above.
+
+
+WHAT THIS DOES NOT COVER
+
+Nekos OS is built on Debian and installs many programs made by other people:
+the Linux kernel, Debian itself, Xfce, Chromium, LibreOffice, VLC, Calamares,
+Flatpak, Bazaar and more. Those are not part of what NekoDev owns. Each
+belongs to its own authors and stays under its own licence, and nothing here
+takes away rights those licences give you.
+
+
+NO WARRANTY
+
+Nekos OS is provided "as is", without warranty of any kind, express or
+implied. It is used at your own risk. To the extent the law allows, NekoDev
+is not liable for any loss or damage that comes from installing or using it,
+including lost data.

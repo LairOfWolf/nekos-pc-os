@@ -64,9 +64,11 @@ Games that support Linux run, and so do many Windows games through Steam
 
 ## The Raspberry Pi version
 
-Nekos Pi OS, the Raspberry Pi version, is private for now. It is still a work
-in progress, and for the moment most of the effort is going into this PC
-version first.
+Nekos Pi OS, the Raspberry Pi version, exists and works, but it is private
+for now. It is still a work in progress, and for the moment most of the
+effort is going into this PC version first. The plan is to release the
+Raspberry Pi version for everyone later on, probably in about three to four
+months.
 
 ## What it is built from
 
@@ -74,3 +76,13 @@ Debian 13 "trixie" with its `non-free-firmware` section, Xfce, and the
 Calamares installer with Debian's installer settings as the starting point.
 Debian, Xfce, Chromium, LibreOffice and the other programs it carries
 belong to their own projects and keep their own licences.
+
+## Copyright
+
+Nekos OS is copyright (c) 2026 NekoDev. All rights reserved.
+
+You are welcome to download it from this repository, install it and use it
+for free. Please do not redistribute it, publish changed versions of it, sell
+it, or reuse the Nekos name, fox logo or artwork without permission. The full
+terms are in [LICENSE](LICENSE). The programs Nekos OS is built from (Debian
+and the rest) belong to their own authors and keep their own licences.

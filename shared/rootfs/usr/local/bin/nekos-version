@@ -19,3 +19,6 @@ echo "  Built    : ${NEKOS_BUILD_DATE:-unknown}"
 echo "  Base     : ${base:-unknown}"
 echo "  Kernel   : $(uname -sr) ($(uname -m))"
 echo "  Memory   : $mem"
+echo
+echo "Copyright (c) 2026 NekoDev. All rights reserved."
+echo "Terms: https://github.com/LairOfWolf/nekos-pc-os/blob/main/LICENSE"

@@ -141,8 +141,11 @@ class Settings(Gtk.Window):
             scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
             scroller.add(builders[key]())
             self.stack.add_named(scroller, key)
-        version = label("Nekos OS %s\n%s" % (self.release.get("NEKOS_VERSION", ""),
-                                             self.release.get("NEKOS_REVISION", "")), "nk-dim", "nk-small")
+        version = label("Nekos OS %s\n%s\n© 2026 NekoDev" % (self.release.get("NEKOS_VERSION", ""),
+                                                             self.release.get("NEKOS_REVISION", "")),
+                        "nk-dim", "nk-small")
+        version.set_tooltip_text("Nekos OS is copyright NekoDev, all rights reserved. "
+                                 "The programs it is built from belong to their own authors.")
         version.set_margin_start(6)
         side.pack_end(version, False, False, 4)
         root.pack_start(side, False, False, 0)
