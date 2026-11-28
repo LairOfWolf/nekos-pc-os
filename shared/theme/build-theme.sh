@@ -28,7 +28,7 @@ find "$DEST"/gtk-* -type f \( -name '*.css' -o -name 'gtkrc*' -o -name '*.rc' -o
 
 for css in "$DEST"/gtk-3.0/gtk.css "$DEST"/gtk-3.0/gtk-dark.css; do
     [ -f "$css" ] || continue
-    printf '\n/* ===== Nekos Pi OS overrides ===== */\n' >> "$css"
+    printf '\n/* ===== Nekos OS overrides ===== */\n' >> "$css"
     cat "$HERE/nekos-overrides.css" >> "$css"
 done
 
@@ -36,7 +36,7 @@ cat > "$DEST/index.theme" <<'EOF'
 [Desktop Entry]
 Type=X-GNOME-Metatheme
 Name=Nekos
-Comment=Nekos Pi OS: slate blue with warm amber highlights
+Comment=Nekos OS: slate blue with warm amber highlights
 Encoding=UTF-8
 
 [X-GNOME-Metatheme]

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Turn the Nekos Pi OS terminal welcome header on or off for your account.
+# Turn the Nekos OS terminal welcome header on or off for your account.
 #   nekos-header off | on | status
 flag="${XDG_CONFIG_HOME:-$HOME/.config}/nekos/no-header"
 

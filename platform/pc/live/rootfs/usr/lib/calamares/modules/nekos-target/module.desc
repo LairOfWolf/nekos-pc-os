@@ -1,4 +1,4 @@
-# Nekos Pi OS installer step; see /usr/share/calamares/helpers/nekos-target
+# Nekos OS installer step; see /usr/share/calamares/helpers/nekos-target
 ---
 type:       "job"
 name:       "nekos-target"

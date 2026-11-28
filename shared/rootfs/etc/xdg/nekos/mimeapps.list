@@ -1,4 +1,4 @@
-# Nekos Pi OS default apps for common file types. A user's own choices
+# Nekos OS default apps for common file types. A user's own choices
 # ("Open With > Set Default") are stored in their home folder and win.
 [Default Applications]
 text/html=chromium.desktop

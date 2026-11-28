@@ -1,5 +1,5 @@
 [Unit]
-Description=Nekos Pi OS first-start setup (create the administrator account)
+Description=Nekos OS first-start setup (create the administrator account)
 Documentation=file:///usr/local/lib/nekos/firstboot-launch
 ConditionPathExists=/var/lib/nekos/firstboot-pending
 After=systemd-user-sessions.service plymouth-quit-wait.service dbus.service systemd-logind.service

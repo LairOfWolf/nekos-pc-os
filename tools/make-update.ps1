@@ -53,7 +53,7 @@ $hash = (Get-FileHash $bundle -Algorithm SHA256).Hash.ToLower()
 [IO.File]::WriteAllText("$bundle.sha256", "$hash  nekos-update.tar.gz`n")
 
 Write-Host ''
-Write-Host "Nekos Pi OS $Version test bundle ($Revision)"
+Write-Host "Nekos OS $Version test bundle ($Revision)"
 Write-Host "  File    : $bundle"
 Write-Host "  SHA-256 : $hash" -ForegroundColor Yellow
 Write-Host ''

@@ -4,8 +4,8 @@
 STATE=/var/lib/nekos
 [ -e "$STATE/firstboot-pending" ] || exit 0
 
-# An account already exists (for example one set in Raspberry Pi Imager's
-# customisation step): nothing to ask, go straight to the sign-in screen.
+# An account already exists (the installer made it): nothing to ask, go
+# straight to the sign-in screen.
 if awk -F: '$3 >= 1000 && $3 < 60000 { found = 1 } END { exit !found }' /etc/passwd; then
     rm -f "$STATE/firstboot-pending"
     exit 0

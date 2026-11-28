@@ -3,7 +3,7 @@
 # install.sh writes a NoDisplay copy of each into /usr/local/share/applications;
 # delete that copy (or a line here) to bring an entry back.
 
-# Same program as "Nekos Pi OS Terminal"
+# Same program as "Nekos OS Terminal"
 xfce4-terminal.desktop
 xfce4-terminal-emulator.desktop
 

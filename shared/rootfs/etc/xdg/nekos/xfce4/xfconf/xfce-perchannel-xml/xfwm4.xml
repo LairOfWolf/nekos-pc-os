@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Nekos Pi OS window manager defaults.
-     Effects are deliberately light for the Raspberry Pi 4: compositing is on
+<!-- Nekos OS window manager defaults.
+     Effects are deliberately light, so older PCs stay quick: compositing is on
      for tear-free drawing and a soft window shadow, with no translucency,
      no window previews and no animations. -->
 <channel name="xfwm4" version="1.0">

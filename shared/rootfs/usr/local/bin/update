@@ -1,23 +1,23 @@
 #!/bin/bash
-# Update everything on this Nekos Pi OS system with one command.
+# Update everything on this Nekos OS system with one command.
 #
 #   update            install all available updates
 #   update --check    only show what is available; change nothing
 #   update --yes      do not ask before installing
 #
 # It runs, in order:
-#   1. the system and its apps      (apt: Debian / Raspberry Pi packages,
-#                                    including the Pi kernel and firmware)
+#   1. the system and its apps      (apt: Debian packages, including the
+#                                    kernel and firmware)
 #   2. Flatpak apps, if you have any
-#   3. the Nekos Pi OS layer        (nekos-update, from GitHub)
+#   3. the Nekos OS layer        (nekos-update, from GitHub)
 #
 # "update" and "sudo update" both work: it asks for your password if needed.
-# The same thing is in Nekos Pi Settings > Updates. The separate commands
+# The same thing is in Nekos Settings > Updates. The separate commands
 # still exist: sudo apt update, sudo apt full-upgrade, flatpak update,
 # sudo nekos-update. Offline: sudo nekos-update /path/to/nekos-update.tar.gz
 #
 # (--status-file PATH also writes the result of a check as KEY=VALUE lines;
-# Nekos Pi Settings uses it.)
+# Nekos Settings uses it.)
 
 main() {
     local check=0 yes=0 status_file="" arg want_path=0
@@ -146,8 +146,8 @@ main() {
         fi
     fi
 
-    # --- 3. Nekos Pi OS layer ------------------------------------------------
-    step "3 of 3  Nekos Pi OS"
+    # --- 3. Nekos OS layer ------------------------------------------------
+    step "3 of 3  Nekos OS"
     local nk_out
     if ! command -v nekos-update >/dev/null 2>&1; then
         echo "nekos-update is not installed."
@@ -179,9 +179,9 @@ main() {
         fi
     elif [ "$(. /etc/nekos/update.conf 2>/dev/null; echo "${NEKOS_UPDATE_PRIVATE:-yes}")" = yes ] \
             && [ ! -s /etc/nekos/update-token ]; then
-        # Private update repository (the Pi version) and no token stored yet.
+        # Private update repository and no token stored yet.
         echo "Skipped: this device is not connected to GitHub yet."
-        echo "One-time step: Nekos Pi Settings > Updates > Connect, or: sudo nekos-update --set-token"
+        echo "One-time step: Nekos Settings > Updates > Connect, or: sudo nekos-update --set-token"
         sum_nekos="skipped (not connected to GitHub yet)"
         st_nekos=notoken
     else
@@ -194,7 +194,7 @@ main() {
     local title="Update finished"
     [ "$check" = 1 ] && title="Update check finished"
     printf '\n%s%s%s\n' "$bold" "$title" "$off"
-    printf '  %-16s %s\n' "System and apps" "$sum_system" "Flatpak apps" "$sum_flatpak" "Nekos Pi OS" "$sum_nekos"
+    printf '  %-16s %s\n' "System and apps" "$sum_system" "Flatpak apps" "$sum_flatpak" "Nekos OS" "$sum_nekos"
 
     # A newer kernel than the running one is installed: it starts at the next restart.
     local running flavour newest

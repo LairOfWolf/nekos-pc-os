@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Nekos Pi OS session defaults: start clean each sign-in instead of reopening
+<!-- Nekos OS session defaults: start clean each sign-in instead of reopening
      whatever was running, and keep the shut-down dialog simple. -->
 <channel name="xfce4-session" version="1.0">
   <property name="general" type="empty">

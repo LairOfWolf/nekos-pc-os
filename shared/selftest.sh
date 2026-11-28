@@ -1,7 +1,7 @@
 #!/bin/bash
-# Nekos Pi OS self-test. Checks, on a running system, that the shared layer
-# is installed the way this project says it is. Works on the PC preview and
-# on the Pi. It changes nothing except a scratch folder under /tmp.
+# Nekos OS self-test. Checks, on a running system, that the shared layer
+# is installed the way this project says it is. It changes nothing except a
+# scratch folder under /tmp.
 #
 #   sudo bash selftest.sh [username]
 #
@@ -19,7 +19,7 @@ installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'ok instal
 echo "Release"
 check "/etc/nekos-release exists" test -r /etc/nekos-release
 . /etc/nekos-release 2>/dev/null
-check "name is exactly 'Nekos Pi OS'" test "${NEKOS_NAME:-}" = "Nekos Pi OS"
+check "name is exactly 'Nekos OS'" test "${NEKOS_NAME:-}" = "Nekos OS"
 check "nekos-version runs" nekos-version
 
 echo "Region"
@@ -70,7 +70,7 @@ check "ChatGPT autostart is off by default" bash -c '! ls /etc/xdg/autostart/ /e
 check "Ctrl+Alt+T opens the Nekos terminal" grep -q 'Alt&gt;t" type="string" value="nekos-terminal"' \
     /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml
 
-check "settings app is named Nekos Pi Settings" grep -qx 'Name=Nekos Pi Settings' /usr/share/applications/nekos-settings.desktop
+check "settings app is named Nekos Settings" grep -qx 'Name=Nekos Settings' /usr/share/applications/nekos-settings.desktop
 check "terminal banner art is generated" test -s /etc/nekos/header.ansi
 
 echo "Apps from outside apt (support only)"
@@ -88,7 +88,7 @@ check "update repository is configured" grep -q '^NEKOS_UPDATE_REPO="[^"]\+/[^"]
 check "no access token ships in the image" bash -c 'test ! -e /etc/nekos/update-token || test -n "'"$user"'"'
 check "nekos-update explains itself" bash -c 'nekos-update --help | grep -q GitHub'
 check "the one-command 'update' is installed" bash -c 'update --help | grep -q nekos-update'
-check "Nekos Pi Settings has an Updates section" grep -q 'Check for updates' /usr/local/bin/nekos-settings
+check "Nekos Settings has an Updates section" grep -q 'Check for updates' /usr/local/bin/nekos-settings
 check "update check service is present and has no timer" bash -c 'test -s /etc/systemd/system/nekos-update-check.service && ! ls /etc/systemd/system/nekos-update-check.timer 2>/dev/null'
 check "checking for updates needs no password, installing does" bash -c 'grep -q nekos-update-check.service /etc/polkit-1/rules.d/50-nekos-update-check.rules && ! grep -q "sudo\|pkexec" /etc/systemd/system/nekos-update-check.service'
 check "Task Manager is installed" test -x /usr/local/bin/nekos-taskmanager
@@ -132,8 +132,8 @@ case $rootp in *'#'*) ok "root prompt uses its own colour and #" ;; *) bad "root
 stripped=$(printf '%s' "$rootp" | sed -e 's/\\\[[^]]*\\\]//g')
 case $stripped in *$'\e'*|*'\e'*) bad "prompt colours are width-safe" ;; *) ok "prompt colours are width-safe" ;; esac
 hdr=$(cd "$scratch" && HOME=$scratch SUDO_USER= SSH_CONNECTION= SSH_TTY= script -qec 'env -u NEKOS_HEADER_SHOWN -u SUDO_USER -u SSH_CONNECTION -u SSH_TTY bash --norc -ic ". /etc/nekos/bashrc" ' /dev/null 2>/dev/null)
-case $hdr in *"Nekos Pi OS"*"${NEKOS_VERSION:-x}"*) ok "welcome header shows name and version" ;; *) bad "welcome header shows name and version" ;; esac
-# The colourful two-line prompt used in the Nekos Pi OS Terminal. TERM=dumb leaves
+case $hdr in *"Nekos OS"*"${NEKOS_VERSION:-x}"*) ok "welcome header shows name and version" ;; *) bad "welcome header shows name and version" ;; esac
+# The colourful two-line prompt used in the Nekos OS Terminal. TERM=dumb leaves
 # out the window-title code, whose "]" would confuse the width check below.
 rich_of() { # $1 = folder, $2 = command to run first
     (cd "$1" && NEKOS_HEADER_SHOWN=1 COLORTERM=truecolor LANG=en_AU.UTF-8 TERM=dumb \
@@ -150,7 +150,7 @@ case $p in *$'\n'*) bad "NEKOS_PROMPT=plain gives the one-line prompt" ;; *) ok 
 
 mkdir -p "$scratch/.config/nekos" && : > "$scratch/.config/nekos/no-header"
 hdr=$(cd "$scratch" && script -qec "env -u NEKOS_HEADER_SHOWN -u SUDO_USER -u SSH_CONNECTION -u SSH_TTY HOME=$scratch bash --norc -ic '. /etc/nekos/bashrc'" /dev/null 2>/dev/null)
-case $hdr in *"Nekos Pi OS"*) bad "nekos-header off hides the header" ;; *) ok "nekos-header off hides the header" ;; esac
+case $hdr in *"Nekos OS"*) bad "nekos-header off hides the header" ;; *) ok "nekos-header off hides the header" ;; esac
 rm -rf "$scratch"
 
 if [ -n "$user" ] && id "$user" >/dev/null 2>&1; then

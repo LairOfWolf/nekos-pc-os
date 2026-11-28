@@ -35,7 +35,7 @@ printf '\n  Package   %s %s\n  For       %s\n  From      %s\n  About     %s\n  F
 if [ "$arch" != all ] && [ "$arch" != "$mine" ]; then
     echo "This package is built for \"$arch\" computers, but this one is \"$mine\"."
     echo "It cannot be installed here. Look for a download marked $mine"
-    [ "$mine" = arm64 ] && echo "(often called ARM64 or aarch64, the kind the Raspberry Pi uses)."
+    [ "$mine" = arm64 ] && echo "(often called ARM64 or aarch64)."
     pause
     exit 1
 fi

@@ -1,4 +1,4 @@
-#### Nekos Pi OS PC version: unattended Debian 13 install for the BUILDER VM.
+#### Nekos OS PC version: unattended Debian 13 install for the BUILDER VM.
 #### build-iso.ps1 fills in the @PLACEHOLDERS@ and serves this file to the
 #### Debian installer over the VirtualBox NAT loopback (http://10.0.2.2).
 ####

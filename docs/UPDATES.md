@@ -1,4 +1,4 @@
-# Updates on the PC version
+# Updates
 
 An installed PC gets its updates from two places:
 
@@ -16,17 +16,17 @@ kind of update.
 ### In the terminal
 
 ```bash
-update            # system and apps (apt), Flatpak apps, then Nekos Pi OS
+update            # system and apps (apt), Flatpak apps, then Nekos OS
 update --check    # only show what is available
 ```
 
 `update` and `sudo update` both work; it asks for your password.
 
-### In Nekos Pi Settings
+### In Nekos Settings
 
-App menu > **Nekos Pi Settings** > **Updates**:
+App menu > **Nekos Settings** > **Updates**:
 
-- **Check for updates** looks for system, Flatpak and Nekos Pi OS updates and
+- **Check for updates** looks for system, Flatpak and Nekos OS updates and
   shows the result. It needs no password and changes nothing.
 - **Install updates** opens a window that runs the same `update` command and
   asks for your password there.
@@ -35,7 +35,7 @@ Nothing checks in the background: there is no tray icon or reminder.
 
 ### Offline, from a USB stick
 
-**Nekos Pi Settings > Updates > Install from USB or file...**, pick a
+**Nekos Settings > Updates > Install from USB or file...**, pick a
 `nekos-update.tar.gz`, and compare the checksum it shows with the one
 printed where the file was made. Or in the terminal:
 `sudo nekos-update /media/<you>/<stick>/nekos-update.tar.gz`. This updates
@@ -48,7 +48,7 @@ taskbar or desktop layout, also run `nekos-desktop-reset` after signing in,
 because each account keeps its own copy of the layout.
 `nekos-version` shows which revision a PC is on.
 
-## For whoever maintains the PC version
+## For whoever maintains Nekos OS
 
 ### Publishing a change
 
@@ -89,26 +89,6 @@ Updates reach PCs that are already installed. Build a new image
 newer state, or when the change is to the installer itself, the live
 session or the boot loader setup under `platform/pc/live/`.
 
-### Taking desktop changes from the Pi version
-
-`shared/` is the same desktop on both versions. Where the Pi version's
-folder sits next to this one, a change made there can be brought across:
-
-```powershell
-git remote add pi-version ..\Neko-os-pi
-```
-
-```powershell
-git fetch --no-tags pi-version
-```
-
-Then copy or cherry-pick what you want from `pi-version/main`. Never push
-`pi-version` branches or tags to this repository: the Pi version's
-repository is private. Four files under `shared/rootfs` differ on purpose
-here, for the public update source: `etc/nekos/update.conf`,
-`usr/local/bin/nekos-update`, `usr/local/bin/update` and
-`usr/local/bin/nekos-settings` (the "Connect to GitHub" step is hidden).
-
 ## Where things are, if you want to look
 
 | What | Where in `shared/` |
@@ -123,6 +103,7 @@ here, for the public update source: `etc/nekos/update.conf`,
 | Taskbar, menu and sign-in screen styling | `theme/nekos-overrides.css` |
 | Title bars and window buttons | `tools/gen-xfwm4-theme.py` (generates `rootfs/usr/share/themes/Nekos/xfwm4`) |
 | Wallpaper | `artwork/wallpaper-source.png`, `artwork/nekos-wallpaper.svg` (fox) |
+| Fox logo | `artwork/nekos-logo.png`; after replacing it run `python tools/embed-logo.py` |
 | Icons | `rootfs/usr/share/icons/hicolor/scalable/apps/` |
 | Launchers | `rootfs/usr/share/applications/` |
 | Default apps per file type | `rootfs/etc/xdg/nekos/mimeapps.list` |

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Nekos Pi OS session setup
+Name=Nekos OS session setup
 Comment=Applies first-login defaults such as the wallpaper and file-manager shortcuts
 Exec=nekos-session-init
 Icon=nekos-fox

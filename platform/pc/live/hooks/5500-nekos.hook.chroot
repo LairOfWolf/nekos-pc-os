@@ -1,6 +1,6 @@
 #!/bin/bash
 # live-build hook, run inside the image while it is built: turn the plain
-# Debian system into Nekos Pi OS and set up the installer.
+# Debian system into Nekos OS and set up the installer.
 #
 # build-iso.sh puts this project at /opt/nekos-src before hooks run.
 set -euo pipefail
@@ -9,10 +9,10 @@ SRC=/opt/nekos-src
 VERSION=$(tr -d '[:space:]' < "$SRC/VERSION")
 REVISION=$(tr -d '[:space:]' < "$SRC/REVISION")
 
-# 1. The same shared installer the Pi version uses.
+# 1. The Nekos installer: packages, files, theme, defaults.
 bash "$SRC/shared/install.sh" --platform pc --revision "$REVISION"
 
-# 2. No first-start wizard on a PC: the live session has its own account and
+# 2. No first-start wizard here: the live session has its own account and
 #    the installer asks for the owner's name and password.
 rm -f /var/lib/nekos/firstboot-pending
 
@@ -49,4 +49,4 @@ update-desktop-database -q /usr/share/applications 2>/dev/null || true
 
 # 4. Leave no copy of the build tree in the image.
 rm -rf "$SRC"
-echo "==> Nekos Pi OS $VERSION ($REVISION) image contents are ready"
+echo "==> Nekos OS $VERSION ($REVISION) image contents are ready"

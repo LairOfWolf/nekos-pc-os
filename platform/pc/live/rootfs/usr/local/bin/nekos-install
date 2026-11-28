@@ -1,9 +1,9 @@
 #!/bin/sh
-# Start the Nekos Pi OS installer from the live session (the USB stick).
+# Start the Nekos OS installer from the live session (the USB stick).
 # Only present on the installer image; the installer removes it from the
 # installed PC.
 if ! grep -qw 'boot=live' /proc/cmdline; then
-    echo "The installer only runs from the Nekos Pi OS USB stick." >&2
+    echo "The installer only runs from the Nekos OS USB stick." >&2
     exit 1
 fi
 

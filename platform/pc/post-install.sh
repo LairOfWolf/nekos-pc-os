@@ -1,5 +1,5 @@
 #!/bin/bash
-# PC version steps that do not apply to the Raspberry Pi.
+# PC hardware steps.
 # Called by shared/install.sh after the shared layer is in place: once while
 # the installer image is built (inside the image, no boot loader yet) and
 # again on an installed PC whenever "nekos-update" runs.
@@ -30,7 +30,7 @@ mkdir -p /etc/default/grub.d
 # EFI/debian and nowhere else.
 cat > /etc/default/grub.d/nekos.cfg <<'EOF'
 if [ -n "${grub_mkconfig_dir:-}" ]; then
-    GRUB_DISTRIBUTOR="Nekos Pi OS"
+    GRUB_DISTRIBUTOR="Nekos OS"
 fi
 GRUB_TIMEOUT=3
 GRUB_DISABLE_OS_PROBER=false
@@ -40,6 +40,3 @@ EOF
 if [ -d /run/systemd/system ] && [ -d /boot/grub ] && command -v update-grub >/dev/null 2>&1; then
     update-grub
 fi
-
-# Left over from the VirtualBox preview this version started from.
-rm -f /etc/X11/xorg.conf.d/20-nekos-preview-display.conf

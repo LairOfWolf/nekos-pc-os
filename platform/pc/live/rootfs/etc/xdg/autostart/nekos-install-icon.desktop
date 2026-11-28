@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Nekos Pi OS installer desktop icon
+Name=Nekos OS installer desktop icon
 Exec=/usr/local/bin/nekos-install-icon
 StartupNotify=false
 NoDisplay=true

@@ -1,4 +1,4 @@
-# PC version checklist
+# Checklist
 
 Work through this on a PC started from the USB stick, and again after
 installing (see [PC-INSTALL.md](PC-INSTALL.md)), or in a test VM
@@ -7,10 +7,10 @@ changed.
 
 ## 1. From the USB stick, and installing
 
-- [ ] The start menu shows the fox and "Nekos Pi OS", and starts by itself
+- [ ] The start menu shows the fox and "Nekos OS", and starts by itself
       after ten seconds.
 - [ ] The desktop appears without asking for a password, with
-      **Install Nekos Pi OS** on it.
+      **Install Nekos OS** on it.
 - [ ] On a real PC: the screen is at its full resolution, sound plays, the
       touchpad works, and the network icon lists your Wi-Fi.
 - [ ] The installer runs through: language, location, keyboard, disk, your
@@ -25,7 +25,7 @@ changed.
 - [ ] Bottom taskbar: fox menu button, Chromium, ChatGPT, Files and Terminal
       icons, then open-window buttons, tray (network, Bluetooth, volume), clock,
       Show Desktop at the far right.
-- [ ] The app menu's Favourites list shows **Nekos Pi Settings**.
+- [ ] The app menu's Favourites list shows **Nekos Settings**.
 - [ ] The fox button (or the Windows key) opens the app menu; typing searches.
 - [ ] Alt+Tab switches windows; minimise, maximise and close are at the top
       right of each window; Super+D or the Show Desktop button hides everything.
@@ -36,7 +36,7 @@ changed.
 - [ ] Click the ChatGPT taskbar icon. https://chatgpt.com/ opens in its own window.
 - [ ] Sign in with your own account. Close the window, reopen it: still signed in.
 - [ ] ChatGPT does **not** open by itself at sign-in (it is off by default).
-      Optional: turn it on in **Nekos Pi Settings**, sign out and in, then
+      Optional: turn it on in **Nekos Settings**, sign out and in, then
       turn it off again.
 
 ## 4. Files
@@ -68,7 +68,7 @@ sudo apt install gnome-mines
 
 ## 7. Terminal
 
-- [ ] The banner shows "NEKOS PI OS" in gradient block letters with the version.
+- [ ] The banner shows "NEKOS OS" in gradient block letters with the version.
 - [ ] The prompt is two lines of coloured blocks: `you@your-pc-name`, then the
       current folder.
 - [ ] `false` then Enter: the next prompt has a crimson block with the exit code 1.
@@ -97,9 +97,9 @@ ARM computers are refused with an explanation.
 See [UPDATES.md](UPDATES.md). No account or token is needed.
 
 - [ ] `sudo nekos-update --check` shows the installed and available revision.
-- [ ] `update --check` in the terminal lists system, Flatpak and Nekos Pi OS
+- [ ] `update --check` in the terminal lists system, Flatpak and Nekos OS
       updates in one go, and `update` installs them.
-- [ ] Nekos Pi Settings > Updates > **Check for updates** shows a result
+- [ ] Nekos Settings > Updates > **Check for updates** shows a result
       without asking for a password.
 - [ ] **Install updates** opens a window, asks for your password and runs.
 - [ ] **Install from USB or file...** installs a `nekos-update.tar.gz` made

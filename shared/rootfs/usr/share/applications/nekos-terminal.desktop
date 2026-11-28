@@ -1,9 +1,9 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Nekos Pi OS Terminal
+Name=Nekos OS Terminal
 GenericName=Terminal
-Comment=Command line with the Nekos Pi OS profile
+Comment=Command line with the Nekos OS profile
 Exec=nekos-terminal
 Icon=nekos-terminal
 Terminal=false

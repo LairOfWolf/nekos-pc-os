@@ -1,8 +1,8 @@
 #!/bin/sh
-# Print the Nekos Pi OS version and what it is built on.
+# Print the Nekos OS version and what it is built on.
 #   nekos-version          full summary
 #   nekos-version --short  version number only
-. /etc/nekos-release 2>/dev/null || { echo "Nekos Pi OS (release file missing)"; exit 1; }
+. /etc/nekos-release 2>/dev/null || { echo "Nekos OS (release file missing)"; exit 1; }
 
 if [ "${1:-}" = --short ]; then
     echo "$NEKOS_VERSION"

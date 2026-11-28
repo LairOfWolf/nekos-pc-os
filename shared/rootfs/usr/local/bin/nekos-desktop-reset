@@ -1,5 +1,5 @@
 #!/bin/sh
-# Restore the Nekos Pi OS default taskbar, window, desktop and terminal settings
+# Restore the Nekos OS default taskbar, window, desktop and terminal settings
 # for your account. Your files, browser data and installed apps are untouched.
 #   nekos-desktop-reset          ask first
 #   nekos-desktop-reset --yes    do not ask
@@ -9,7 +9,7 @@ if [ -z "${DISPLAY:-}" ]; then
 fi
 
 if [ "${1:-}" != --yes ]; then
-    printf 'Reset the taskbar, desktop, window and terminal settings to Nekos Pi OS defaults? [y/N] '
+    printf 'Reset the taskbar, desktop, window and terminal settings to Nekos OS defaults? [y/N] '
     read -r answer
     case $answer in y|Y|yes|YES) ;; *) echo "Nothing changed."; exit 0 ;; esac
 fi

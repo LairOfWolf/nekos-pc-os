@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Nekos Pi Settings: version information and the few options that are
-specific to Nekos Pi OS. Everything else lives in the normal Xfce Settings."""
+"""Nekos Settings: version information and the few options that are
+specific to Nekos OS. Everything else lives in the normal Xfce Settings."""
 import getpass
 import os
 import subprocess
@@ -39,7 +39,7 @@ def read_kv(path):
 
 class Settings(Gtk.Window):
     def __init__(self):
-        super().__init__(title="Nekos Pi Settings")
+        super().__init__(title="Nekos Settings")
         self.set_icon_name("nekos-fox")
         self.set_border_width(18)
         self.set_resizable(False)
@@ -60,7 +60,7 @@ class Settings(Gtk.Window):
             out(["nekos-chatgpt-autostart", "status"]) == "on", self.on_chatgpt)
         self.header = self.option(
             box, "Show the welcome header in new terminals",
-            "The small Nekos Pi OS banner with the version number.",
+            "The small Nekos OS banner with the version number.",
             out(["nekos-header", "status"]) == "on", self.on_header)
         self.autologin = self.option(
             box, "Sign in automatically at start",
@@ -93,7 +93,7 @@ class Settings(Gtk.Window):
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         title = Gtk.Label(xalign=0)
         title.set_markup("<span size='x-large' weight='bold'>%s %s</span>" % (
-            GLib.markup_escape_text(rel.get("NEKOS_NAME", "Nekos Pi OS")),
+            GLib.markup_escape_text(rel.get("NEKOS_NAME", "Nekos OS")),
             GLib.markup_escape_text(rel.get("NEKOS_VERSION", ""))))
         text.pack_start(title, False, False, 0)
         mem = ""
@@ -158,16 +158,16 @@ class Settings(Gtk.Window):
         if conf.get("NEKOS_UPDATE_PRIVATE", "yes") != "yes":
             # Public update repository (the PC version): nothing to connect.
             self.github_label.set_text(
-                "Nekos Pi OS changes arrive with the other updates, from GitHub (%s)."
+                "Nekos OS changes arrive with the other updates, from GitHub (%s)."
                 % conf.get("NEKOS_UPDATE_REPO", "repository not set"))
             self.connect_button.set_no_show_all(True)
             self.connect_button.hide()
         else:
             connected = os.path.exists(UPDATE_TOKEN) and os.path.getsize(UPDATE_TOKEN) > 0
             self.github_label.set_text(
-                "GitHub: connected. Nekos Pi OS changes arrive with the other updates."
+                "GitHub: connected. Nekos OS changes arrive with the other updates."
                 if connected else
-                "GitHub: not connected yet. Connect once to receive Nekos Pi OS changes.")
+                "GitHub: not connected yet. Connect once to receive Nekos OS changes.")
             self.connect_button.set_label("Reconnect..." if connected else "Connect...")
 
         st = read_kv(UPDATE_STATUS)
@@ -198,13 +198,13 @@ class Settings(Gtk.Window):
             lines.append("Flatpak apps: up to date")
         nekos = st.get("NEKOS")
         if nekos == "uptodate":
-            lines.append("Nekos Pi OS: up to date")
+            lines.append("Nekos OS: up to date")
         elif nekos == "available":
-            lines.append("Nekos Pi OS: update available (%s)" % st.get("NEKOS_AVAILABLE", "new revision"))
+            lines.append("Nekos OS: update available (%s)" % st.get("NEKOS_AVAILABLE", "new revision"))
         elif nekos == "notoken":
-            lines.append("Nekos Pi OS: not checked (connect to GitHub below)")
+            lines.append("Nekos OS: not checked (connect to GitHub below)")
         else:
-            lines.append("Nekos Pi OS: could not check")
+            lines.append("Nekos OS: could not check")
         if st.get("RESTART") == "1":
             lines.append("Restart the computer to finish an earlier update.")
         when = count("CHECKED")
@@ -292,11 +292,11 @@ class Settings(Gtk.Window):
 
     def on_install_file(self, _button):
         dialog = Gtk.FileChooserDialog(
-            title="Choose a Nekos Pi OS update file", transient_for=self,
+            title="Choose a Nekos OS update file", transient_for=self,
             action=Gtk.FileChooserAction.OPEN)
         dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Install", Gtk.ResponseType.OK)
         only = Gtk.FileFilter()
-        only.set_name("Nekos Pi OS update (*.tar.gz)")
+        only.set_name("Nekos OS update (*.tar.gz)")
         only.add_pattern("*.tar.gz")
         dialog.add_filter(only)
         media = os.path.join("/media", getpass.getuser())
@@ -360,7 +360,7 @@ class Settings(Gtk.Window):
             text="Restore the default taskbar and desktop layout?")
         dialog.format_secondary_text(
             "The taskbar, window, desktop and terminal settings for your account return to "
-            "the Nekos Pi OS defaults. Your files, apps and browser data are not touched.")
+            "the Nekos OS defaults. Your files, apps and browser data are not touched.")
         response = dialog.run()
         dialog.destroy()
         if response == Gtk.ResponseType.OK:

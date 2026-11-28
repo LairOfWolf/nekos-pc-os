@@ -10,7 +10,7 @@ Performance   live graphs for CPU, memory, disk, network and (where the
               hardware reports it) temperature.
 Startup apps  what starts at sign-in, with a switch for each entry.
 
-Original Nekos Pi OS program. Opens with Ctrl+Shift+Esc.
+Original Nekos OS program. Opens with Ctrl+Shift+Esc.
 """
 import html
 import os
@@ -138,7 +138,7 @@ def read_first(path):
 
 
 def cpu_model():
-    """A readable processor name on PCs and on the Raspberry Pi."""
+    """A readable processor name."""
     name, board, part = "", "", ""
     try:
         with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as fh:
@@ -188,28 +188,6 @@ def read_temperature():
     return None
 
 
-def pi_throttle_state():
-    """Raspberry Pi firmware power and heat flags, or '' where there are none."""
-    try:
-        out = subprocess.run(["vcgencmd", "get_throttled"], stdout=subprocess.PIPE,
-                             stderr=subprocess.DEVNULL, text=True, timeout=2).stdout
-        bits = int(out.strip().split("=")[1], 16)
-    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
-        return ""
-    now = []
-    if bits & 0x1:
-        now.append("power supply too weak")
-    if bits & 0x4:
-        now.append("slowed down (too hot)")
-    elif bits & 0x2:
-        now.append("speed limited")
-    if now:
-        return ", ".join(now)
-    if bits & 0x50000:
-        return "none now (happened earlier)"
-    return "none"
-
-
 PHYSICAL_DISK = re.compile(r"^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme\d+n\d+|mmcblk\d+)$")
 
 
@@ -230,7 +208,6 @@ class Sampler:
         self.has_temp = read_temperature() is not None
         self.temp_now = 0.0
         self.temp_max = 0.0
-        self.throttle = ""
         self.disks = []
         self.nics = []
         self._last_disk = self._disk_totals()
@@ -283,8 +260,6 @@ class Sampler:
                 self.temp_now = value
                 self.temp_max = max(self.temp_max, value)
             self.temp.append(self.temp_now)
-            if self.ticks % 5 == 1:
-                self.throttle = pi_throttle_state()
 
 
 def rounded(cr, x, y, w, h, r):
@@ -1049,8 +1024,6 @@ class PerformancePage(Gtk.Box):
                 ("Receive", fmt_rate(down)), ("Send", fmt_rate(up)),
                 ("Connection", ", ".join(sampler.nics) or "none"), ("IPv4 address", address)])
         rows = [("Now", "%.1f °C" % sampler.temp_now), ("Highest since opened", "%.1f °C" % sampler.temp_max)]
-        if sampler.throttle:
-            rows.append(("Power and heat limits", sampler.throttle))
         return ("%d °C" % round(sampler.temp_now), "", "Processor temperature", "100 °C", rows)
 
     def update(self):

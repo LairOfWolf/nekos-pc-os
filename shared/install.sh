@@ -1,10 +1,9 @@
 #!/bin/bash
-# Nekos Pi OS shared installer.
+# Nekos OS shared installer.
 #
-# Turns a minimal Debian-family system into Nekos Pi OS. The same script runs
-#   - inside the PC preview VM            (--platform pc, Debian 13 amd64)
-#   - inside the pi-gen chroot for the Pi (--platform pi, Raspberry Pi OS arm64)
-#   - on an installed system via nekos-update (--update)
+# Turns a minimal Debian system into Nekos OS. The same script runs
+#   - inside the installer image while it is built (--platform pc, Debian 13 amd64)
+#   - on an installed PC via nekos-update          (--update)
 # so the desktop layout, theme, artwork, terminal profile and launchers are
 # defined once, here and in shared/rootfs.
 #
@@ -27,8 +26,8 @@ while [ $# -gt 0 ]; do
 done
 
 case $PLATFORM in
-    pc|pi) ;;
-    *) echo "Usage: install.sh --platform pc|pi [--revision NAME] [--update]" >&2; exit 2 ;;
+    pc) ;;
+    *) echo "Usage: install.sh --platform pc [--revision NAME] [--update]" >&2; exit 2 ;;
 esac
 [ "$(id -u)" -eq 0 ] || { echo "install.sh must run as root." >&2; exit 1; }
 
@@ -74,7 +73,7 @@ if [ ${#PURGE[@]} -gt 0 ]; then
 fi
 
 # --- 2. Files ----------------------------------------------------------------
-log "Copying Nekos Pi OS files"
+log "Copying Nekos OS files"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 cp -r "$HERE/rootfs/." "$stage/"
@@ -144,20 +143,34 @@ while read -r id; do
 done < <(read_list "$HERE/menu-hidden.list")
 
 # New accounts start with the fox as their picture (sign-in screen and app menu).
+# An account that still has the previous default picture gets the new one; a
+# picture someone chose themselves is left alone.
+old_face=""
+[ -f /etc/skel/.face ] && old_face=$(sha256sum /etc/skel/.face | cut -d' ' -f1)
 rsvg-convert -w 256 -h 256 /usr/share/icons/hicolor/scalable/apps/nekos-fox.svg -o /etc/skel/.face
+if [ -n "$old_face" ] && [ "$old_face" != "$(sha256sum /etc/skel/.face | cut -d' ' -f1)" ]; then
+    for face in /home/*/.face; do
+        [ -f "$face" ] && [ ! -L "$face" ] || continue
+        if [ "$(sha256sum "$face" | cut -d' ' -f1)" = "$old_face" ]; then
+            install -m 644 -o "$(stat -c %u "$face")" -g "$(stat -c %g "$face")" /etc/skel/.face "$face"
+        fi
+    done
+fi
 
 gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor || true
 update-desktop-database -q /usr/share/applications /usr/local/share/applications 2>/dev/null || true
 
 # --- 4. Shell hook -----------------------------------------------------------
 # /etc/bash.bashrc is read by every interactive Bash, for users and root alike.
+# (the pattern is written P[i] so renaming tools leave it alone)
+sed -i -e 's/^# >>> Nekos P[i] OS >>>/# >>> Nekos OS >>>/' -e 's/^# <<< Nekos P[i] OS <<<$/# <<< Nekos OS <<</' /etc/bash.bashrc
 if ! grep -q '/etc/nekos/bashrc' /etc/bash.bashrc; then
     log "Adding the Nekos prompt hook to /etc/bash.bashrc"
     cat >> /etc/bash.bashrc <<'EOF'
 
-# >>> Nekos Pi OS >>> prompt, welcome header and completion for interactive shells
+# >>> Nekos OS >>> prompt, welcome header and completion for interactive shells
 [ -r /etc/nekos/bashrc ] && . /etc/nekos/bashrc
-# <<< Nekos Pi OS <<<
+# <<< Nekos OS <<<
 EOF
 fi
 
@@ -204,13 +217,13 @@ fi
 
 # --- 7. Release information --------------------------------------------------
 cat > /etc/nekos-release <<EOF
-NEKOS_NAME="Nekos Pi OS"
+NEKOS_NAME="Nekos OS"
 NEKOS_VERSION="$VERSION"
 NEKOS_REVISION="$REVISION"
 NEKOS_PLATFORM="$PLATFORM"
 NEKOS_BUILD_DATE="$(date -u +%Y-%m-%d)"
 EOF
-printf 'Nekos Pi OS %s \\n \\l\n\n' "$VERSION" > /etc/issue
+printf 'Nekos OS %s \\n \\l\n\n' "$VERSION" > /etc/issue
 
 # --- 8. Platform-specific steps ---------------------------------------------
 if [ -f "$SRC/platform/$PLATFORM/post-install.sh" ]; then
@@ -218,4 +231,4 @@ if [ -f "$SRC/platform/$PLATFORM/post-install.sh" ]; then
     NEKOS_UPDATE=$UPDATE bash "$SRC/platform/$PLATFORM/post-install.sh"
 fi
 
-log "Nekos Pi OS $VERSION ($REVISION, $PLATFORM) is installed"
+log "Nekos OS $VERSION ($REVISION, $PLATFORM) is installed"

@@ -18,7 +18,7 @@ Presentation
             anchors.horizontalCenter: picture.horizontalCenter
             anchors.top: picture.bottom
             anchors.topMargin: 12
-            text: qsTr("Nekos Pi OS is being installed.<br/>" +
+            text: qsTr("Nekos OS is being installed.<br/>" +
                   "This takes a few minutes. The PC asks to restart when it is done.")
             wrapMode: Text.WordWrap
             width: 600

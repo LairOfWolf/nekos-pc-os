@@ -1,9 +1,9 @@
 [Unit]
-Description=Nekos Pi OS: check for updates (changes nothing)
+Description=Nekos OS: check for updates (changes nothing)
 Documentation=file:///usr/local/bin/update
 After=network-online.target
 
-# Started on demand by the "Check for updates" button in Nekos Pi Settings.
+# Started on demand by the "Check for updates" button in Nekos Settings.
 # It only refreshes the package lists and looks at the update repository, then
 # writes what it found to /var/lib/nekos/update-status. It installs nothing,
 # and it never runs on its own: there is no timer.

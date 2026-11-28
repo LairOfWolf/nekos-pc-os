@@ -1,5 +1,5 @@
 #!/bin/sh
-# Nekos Pi OS Terminal: Xfce Terminal with the Nekos fox icon.
+# Nekos OS Terminal: Xfce Terminal with the Nekos fox icon.
 # Colours, font and size come from the "xfce4-terminal" settings channel
 # (defaults in /etc/xdg/nekos, per-user changes via Edit > Preferences).
 exec xfce4-terminal --icon=nekos-terminal "$@"

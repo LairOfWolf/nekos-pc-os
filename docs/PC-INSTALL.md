@@ -1,6 +1,6 @@
-# Installing Nekos Pi OS on a PC
+# Installing Nekos OS on a PC
 
-The PC version comes as one file, `NekosPiOS-<version>-<revision>-pc-amd64.iso`.
+Nekos OS comes as one file, `NekosOS-<version>-<revision>-pc-amd64.iso`.
 Written to a USB stick, it starts a PC straight into the Nekos desktop
 without changing anything on that PC. From there you can look around, and
 install it to the PC's own drive if you want to keep it.
@@ -23,7 +23,7 @@ next to it.
 In PowerShell, in the folder that holds the image:
 
 ```powershell
-Get-FileHash .\NekosPiOS-*-pc-amd64.iso -Algorithm SHA256
+Get-FileHash .\NekosOS-*-pc-amd64.iso -Algorithm SHA256
 ```
 
 The long code must match the one in the `.sha256` file next to it.
@@ -32,8 +32,7 @@ The long code must match the one in the `.sha256` file next to it.
 
 Everything on the stick is erased. Use a tool that writes the image as-is:
 
-- **balenaEtcher** or **Raspberry Pi Imager** ("Use custom" image): choose the
-  `.iso`, choose the stick, write.
+- **balenaEtcher**: choose the `.iso`, choose the stick, write.
 - **Rufus**: choose the `.iso`; if it asks, pick **DD Image mode**.
 
 Double-check the drive you pick is the USB stick. These tools erase whatever
@@ -45,9 +44,9 @@ drive they are pointed at.
 2. Open the PC's boot menu while it starts. The key depends on the maker:
    often **F12**, **F9**, **F8**, **Esc** or **F2**.
 3. Choose the USB stick. Secure Boot can stay on.
-4. In the Nekos menu, press Enter on **Nekos Pi OS: try it or install it**.
+4. In the Nekos menu, press Enter on **Nekos OS: try it or install it**.
    If the screen stays black after that, restart and choose
-   **Nekos Pi OS in safe graphics mode**.
+   **Nekos OS in safe graphics mode**.
 
 After a short wait the Nekos desktop appears. This is the "live" session: it
 runs from the stick and memory only. Nothing is saved, and the PC's own
@@ -56,12 +55,12 @@ screen, sound, Wi-Fi, touchpad and keyboard work on this PC.
 
 ## 4. Install
 
-Double-click **Install Nekos Pi OS** on the desktop (it is also in the app
+Double-click **Install Nekos OS** on the desktop (it is also in the app
 menu under System). The installer asks, in order:
 
 1. **Language**, then **location** (sets the clock) and **keyboard**.
 2. **Where to install.** This is the step that matters:
-   - **Erase disk** gives the whole drive to Nekos Pi OS. Everything on that
+   - **Erase disk** gives the whole drive to Nekos OS. Everything on that
      drive is deleted, Windows included.
    - **Install alongside** keeps what is there (Windows, for example) and
      makes room next to it. You pick at each start which one to run.
@@ -92,7 +91,7 @@ update
 ```
 
 That brings everything up to date in one go: Debian's packages, any Flatpak
-apps, and Nekos Pi OS itself. No account or token is needed. More in
+apps, and Nekos OS itself. No account or token is needed. More in
 [UPDATES.md](UPDATES.md).
 
 ## Trying it without a spare PC

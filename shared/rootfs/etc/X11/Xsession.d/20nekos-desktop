@@ -1,4 +1,4 @@
-# Nekos Pi OS desktop defaults. Sourced by /etc/X11/Xsession for every
+# Nekos OS desktop defaults. Sourced by /etc/X11/Xsession for every
 # graphical login.
 #
 # /etc/xdg/nekos is placed ahead of /etc/xdg so the Nekos defaults for the

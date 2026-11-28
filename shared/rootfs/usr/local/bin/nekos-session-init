@@ -22,7 +22,7 @@ if [ ! -e "$conf/bookmarks-set" ]; then
 fi
 
 # Wallpaper: the property name depends on the monitor's name, which differs
-# between a VM and the Pi's HDMI ports, so set it for whatever is connected.
+# from one PC and screen to the next, so set it for whatever is connected.
 if [ ! -e "$conf/wallpaper-set" ] && command -v xfconf-query >/dev/null 2>&1; then
     wall=/usr/share/backgrounds/nekos/nekos-wallpaper.png
     if [ -r "$wall" ]; then
@@ -46,6 +46,21 @@ if [ ! -e "$conf/taskmanager-shortcut-set" ] && command -v xfconf-query >/dev/nu
         xfconf-query -c xfce4-keyboard-shortcuts -p "$prop" -s nekos-taskmanager
     fi
     : > "$conf/taskmanager-shortcut-set"
+fi
+
+# Taskbar launchers: the panel keeps its own copy of each launcher in your
+# account, made when you first signed in. Accounts from before 0.4.0 have
+# copies that still carry the system's earlier name in their tooltips; put
+# the current name in once. (The pattern is written P[i] so that renaming
+# tools leave it alone.)
+if [ ! -e "$conf/launcher-names-set" ]; then
+    for launcher in "${XDG_CONFIG_HOME:-$HOME/.config}"/xfce4/panel/launcher-*/*.desktop; do
+        [ -f "$launcher" ] || continue
+        if grep -q 'Nekos P[i] ' "$launcher"; then
+            sed -i -e 's/Nekos P[i] OS/Nekos OS/g' -e 's/Nekos P[i] Settings/Nekos Settings/g' "$launcher"
+        fi
+    done
+    : > "$conf/launcher-names-set"
 fi
 
 exit 0

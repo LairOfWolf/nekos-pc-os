@@ -3,7 +3,7 @@
 # boot loader is on the disk: turn the copied image into the owner's system.
 #
 #   1. remove what only the installer image needs (live boot, the installer)
-#   2. record automatic sign-in the Nekos way, so Nekos Pi Settings shows it
+#   2. record automatic sign-in the Nekos way, so Nekos Settings shows it
 #   3. tell grub-pc which disk it lives on, so later updates refresh it
 #   4. keep the boot loader's name for the system as Debian set it
 #   5. no first-start wizard: the installer already made the account

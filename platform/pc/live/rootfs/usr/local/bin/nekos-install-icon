@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs at sign-in in the live session: put "Install Nekos Pi OS" on the desktop.
+# Runs at sign-in in the live session: put "Install Nekos OS" on the desktop.
 grep -qw 'boot=live' /proc/cmdline || exit 0
 
 desktop=$(xdg-user-dir DESKTOP 2>/dev/null)

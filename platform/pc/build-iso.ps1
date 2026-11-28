@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds the Nekos Pi OS PC installer image (a bootable USB / DVD .iso) on Windows.
+    Builds the Nekos OS PC installer image (a bootable USB / DVD .iso) on Windows.
 
 .DESCRIPTION
     The image is built inside a small Debian 13 VM in VirtualBox, because the
@@ -228,7 +228,7 @@ function Invoke-Build {
     Invoke-Guest "bash /opt/nekos-src/platform/pc/build-iso.sh$options 2>&1 | tee /var/log/nekos-build-iso.log; exit `${PIPESTATUS[0]}"
 
     New-Item -ItemType Directory -Force $Dist | Out-Null
-    $name = "NekosPiOS-$Version-$Revision-pc-amd64"
+    $name = "NekosOS-$Version-$Revision-pc-amd64"
     foreach ($ext in 'iso', 'iso.sha256', 'packages') {
         & scp @ScpOpts "root@127.0.0.1:/work/out/$name.$ext" (Join-Path $Dist "$name.$ext")
         if ($LASTEXITCODE -ne 0) { throw "Could not copy $name.$ext from the builder VM" }

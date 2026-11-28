@@ -16,7 +16,7 @@ machine=$(uname -m)
 wrong=""
 case $machine in
     aarch64) case $kind in *x86-64*|*80386*) wrong="Intel/AMD PCs (x86)" ;; esac ;;
-    x86_64) case $kind in *aarch64*|*ARM,*) wrong="ARM computers such as the Raspberry Pi" ;; esac ;;
+    x86_64) case $kind in *aarch64*|*ARM,*) wrong="ARM computers" ;; esac ;;
 esac
 if [ -n "$wrong" ]; then
     "$ask" info "This app cannot run here" \

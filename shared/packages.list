@@ -1,7 +1,6 @@
-# Nekos Pi OS shared package set.
-# Installed by shared/install.sh on both the PC preview (Debian 13 amd64) and
-# the Raspberry Pi build (Raspberry Pi OS 64-bit, trixie). Every name here must
-# exist on both. Platform-only packages go in platform/<name>/packages.list.
+# Nekos OS shared package set.
+# Installed by shared/install.sh on Debian 13 amd64. Packages that only real
+# PC hardware needs (firmware, drivers) go in platform/pc/packages.list.
 # Installed with --no-install-recommends, so list what is actually wanted.
 
 # --- X11 and the Xfce desktop ---

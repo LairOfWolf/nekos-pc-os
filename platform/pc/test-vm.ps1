@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Tries the Nekos Pi OS PC installer image in a throw-away VirtualBox VM.
+    Tries the Nekos OS PC installer image in a throw-away VirtualBox VM.
 
 .DESCRIPTION
     Creates a VM with an empty 32 GB virtual disk and the installer image in
@@ -68,7 +68,7 @@ if ($Remove) {
 if ($exists) { throw "$VmName already exists. Remove it first:  .\platform\pc\test-vm.ps1 -Firmware $Firmware -Remove" }
 
 if (-not $Iso) {
-    $found = Get-ChildItem (Join-Path $Root 'dist') -Filter 'NekosPiOS-*-pc-amd64.iso' -ErrorAction SilentlyContinue |
+    $found = Get-ChildItem (Join-Path $Root 'dist') -Filter 'NekosOS-*-pc-amd64.iso' -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime | Select-Object -Last 1
     if (-not $found) { throw 'No installer image in dist\. Build one first:  .\platform\pc\build-iso.ps1' }
     $Iso = $found.FullName

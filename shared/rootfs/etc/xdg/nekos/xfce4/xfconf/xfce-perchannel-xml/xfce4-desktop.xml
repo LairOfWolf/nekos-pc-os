@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Nekos Pi OS desktop defaults: Home, Rubbish Bin and plugged-in drives on the desktop.
+<!-- Nekos OS desktop defaults: Home, Rubbish Bin and plugged-in drives on the desktop.
      The wallpaper itself is applied per monitor by nekos-session-init. -->
 <channel name="xfce4-desktop" version="1.0">
   <property name="desktop-icons" type="empty">

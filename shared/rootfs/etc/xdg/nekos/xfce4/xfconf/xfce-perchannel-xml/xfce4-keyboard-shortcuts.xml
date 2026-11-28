@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Nekos Pi OS keyboard shortcuts, added to Xfce's stock defaults
+<!-- Nekos OS keyboard shortcuts, added to Xfce's stock defaults
      (Alt+Tab, Alt+F4, Super+D show desktop, Super+E files and so on stay as they are).
      Xfce copies "default" into each user's own shortcuts on first sign-in. -->
 <channel name="xfce4-keyboard-shortcuts" version="1.0">

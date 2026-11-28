@@ -1,4 +1,4 @@
-# Nekos Pi OS installer step; see /usr/share/calamares/helpers/nekos-bootloader
+# Nekos OS installer step; see /usr/share/calamares/helpers/nekos-bootloader
 ---
 type:       "job"
 name:       "nekos-bootloader"

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Nekos Pi OS Terminal profile: deep night-sky navy with crimson, cyan,
+<!-- Nekos OS Terminal profile: deep night-sky navy with crimson, cyan,
      violet and amber accents taken from the default wallpaper, JetBrains Mono,
      and a slightly see-through background. Users change any of it in
      Edit > Preferences. -->
@@ -24,11 +24,11 @@
   <property name="color-palette" type="string" value="#18202f;#ff4f6d;#4be3a4;#ffc145;#58a6ff;#c58bff;#2fd9e6;#c5d1e6;#46557a;#ff7a90;#7df0c0;#ffd77a;#8cc4ff;#dab2ff;#7beaf2;#f3f7ff"/>
 
   <!-- A light see-through effect: one translucent window costs very little,
-       even on the Pi 4. Set background-mode to TERMINAL_BACKGROUND_SOLID to turn it off. -->
+       even on an old PC. Set background-mode to TERMINAL_BACKGROUND_SOLID to turn it off. -->
   <property name="background-mode" type="string" value="TERMINAL_BACKGROUND_TRANSPARENT"/>
   <property name="background-darkness" type="double" value="0.90"/>
 
-  <property name="title-initial" type="string" value="Nekos Pi OS Terminal"/>
+  <property name="title-initial" type="string" value="Nekos OS Terminal"/>
   <property name="misc-default-geometry" type="string" value="112x30"/>
   <property name="misc-cursor-shape" type="string" value="TERMINAL_CURSOR_SHAPE_IBEAM"/>
   <property name="misc-cursor-blinks" type="bool" value="true"/>

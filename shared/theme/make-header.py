@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw the terminal welcome banner once, at install time.
 
-Writes /etc/nekos/header.ansi: a small fox and "NEKOS PI OS" in block letters
+Writes /etc/nekos/header.ansi: a small fox and "NEKOS OS" in block letters
 with a crimson > violet > blue > cyan gradient (24-bit colour). The shell only
 prints this file and adds one status line, so opening a terminal stays fast.
 
@@ -26,7 +26,7 @@ GLYPHS = {
     "I": ("█", "█"),
     " ": ("  ", "  "),
 }
-TEXT = "NEKOS PI OS"
+TEXT = "NEKOS OS"
 
 # Gradient stops across the lettering, left to right.
 STOPS = [(255, 79, 109), (197, 99, 255), (88, 166, 255), (47, 217, 230)]

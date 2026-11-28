@@ -1,5 +1,5 @@
 [Desktop Entry]
-# Registers the Nekos Pi OS Terminal as a choice for Xfce's default terminal,
+# Registers the Nekos OS Terminal as a choice for Xfce's default terminal,
 # so Ctrl+Alt+T and "Open Terminal Here" use the Nekos profile and icon.
 NoDisplay=true
 Version=1.0
@@ -10,4 +10,4 @@ X-XFCE-Binaries=nekos-terminal;
 X-XFCE-Commands=%B;
 X-XFCE-CommandsWithParameter=%B -x %s;
 Icon=nekos-terminal
-Name=Nekos Pi OS Terminal
+Name=Nekos OS Terminal

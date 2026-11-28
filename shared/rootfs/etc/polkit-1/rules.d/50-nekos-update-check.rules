@@ -1,5 +1,5 @@
-// Nekos Pi OS: let an administrator who is signed in at this computer press
-// "Check for updates" in Nekos Pi Settings without typing a password.
+// Nekos OS: let an administrator who is signed in at this computer press
+// "Check for updates" in Nekos Settings without typing a password.
 //
 // This covers starting ONE unit, nekos-update-check.service, which only looks
 // for updates and installs nothing. Installing updates still asks for the

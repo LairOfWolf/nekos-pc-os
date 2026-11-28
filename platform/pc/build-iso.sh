@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the Nekos Pi OS PC installer image (x86-64) with Debian's live-build.
+# Build the Nekos OS PC installer image (x86-64) with Debian's live-build.
 #
 # Run as root on a Debian 13 x86-64 machine or VM with about 25 GB free in
 # the work folder (platform/pc/build-iso.ps1 does this in a builder VM). It
@@ -14,12 +14,12 @@
 # What it does:
 #   1. builds a minimal Debian 13 system with the packages from
 #      shared/packages.list and platform/pc/packages.list
-#   2. runs the same shared/install.sh as the Pi version inside it, then sets
+#   2. runs shared/install.sh inside it (the Nekos desktop), then sets
 #      up the installer (platform/pc/live/)
 #   3. packs it as a bootable image that starts on UEFI (Secure Boot
 #      included) and older BIOS PCs, with the boot loader packages the
 #      installer needs carried on the image itself
-#   4. leaves NekosPiOS-<version>-<revision>-pc-amd64.iso, its .sha256 and
+#   4. leaves NekosOS-<version>-<revision>-pc-amd64.iso, its .sha256 and
 #      the package list in DIR/out
 set -euo pipefail
 
@@ -40,7 +40,7 @@ SRC=$(cd "$HERE/../.." && pwd)
 VERSION=$(tr -d '[:space:]' < "$SRC/VERSION")
 REVISION=$(tr -d '[:space:]' < "$SRC/REVISION")
 DEBIAN_RELEASE=trixie
-LB_NAME="NekosPiOS-$VERSION-$REVISION-pc"      # live-build adds "-amd64"
+LB_NAME="NekosOS-$VERSION-$REVISION-pc"      # live-build adds "-amd64"
 NAME="$LB_NAME-amd64"
 
 log() { printf '\n==> %s\n' "$*"; }
@@ -80,10 +80,10 @@ lb config \
     --bootappend-live "$LIVE_BOOT quiet" \
     --bootappend-live-failsafe "$LIVE_BOOT nomodeset" \
     --chroot-squashfs-compression-type "$COMPRESSION" \
-    --iso-application "Nekos Pi OS" \
-    --iso-publisher "Nekos Pi OS" \
+    --iso-application "Nekos OS" \
+    --iso-publisher "Nekos OS" \
     --iso-preparer "live-build" \
-    --iso-volume "Nekos Pi OS $VERSION" \
+    --iso-volume "Nekos OS $VERSION" \
     --image-name "$LB_NAME" \
     >/dev/null
 
@@ -135,8 +135,8 @@ EOF
     sed -n '/<svg/,$p' "$SRC/shared/rootfs/usr/share/icons/hicolor/scalable/apps/nekos-fox.svg" | sed 's/\r$//'
     cat <<EOF
   </g>
-  <text x="400" y="240" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="34" font-weight="bold" fill="#ffffff">Nekos Pi OS</text>
-  <text x="400" y="272" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="16" fill="#dbe7ff">$VERSION ($REVISION), PC version</text>
+  <text x="400" y="240" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="34" font-weight="bold" fill="#ffffff">Nekos OS</text>
+  <text x="400" y="272" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="16" fill="#dbe7ff">$VERSION ($REVISION)</text>
 </svg>
 EOF
 } > config/bootloaders/splash.svg

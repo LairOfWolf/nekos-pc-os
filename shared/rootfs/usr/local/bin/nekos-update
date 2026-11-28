@@ -1,13 +1,13 @@
 #!/bin/bash
-# Apply Nekos Pi OS changes (theme, layout, artwork, terminal, launchers, added
-# packages) to this running system. Debian/Raspberry Pi package updates still
+# Apply Nekos OS changes (theme, layout, artwork, terminal, launchers, added
+# packages) to this running system. Debian's own package updates still
 # come from: sudo apt update && sudo apt upgrade
 #
 #   sudo nekos-update               update from GitHub (repository in /etc/nekos/update.conf)
 #   sudo nekos-update --check       only say whether an update is available
 #   sudo nekos-update --set-token   store the read-only GitHub token for the private repository
 #   sudo nekos-update --local       take a test bundle from the Windows PC running this
-#                                   VirtualBox preview (tools\make-update.ps1 -Serve)
+#                                   VirtualBox test VM (tools\make-update.ps1 -Serve)
 #   sudo nekos-update <url-or-file> use a specific bundle (.tar.gz)
 #
 #   --force   install even if this revision is already installed
@@ -134,7 +134,7 @@ if [ "$mode" = github ] || [ "$mode" = check ]; then
         exit 1
     fi
     available=$(printf '%s' "$available" | tr -d '[:space:]')
-    echo "Installed : Nekos Pi OS $installed_version ($installed_revision)"
+    echo "Installed : Nekos OS $installed_version ($installed_revision)"
     echo "Available : $available   [github.com/$NEKOS_UPDATE_REPO, branch $NEKOS_UPDATE_BRANCH]"
     if [ "$available" = "$installed_revision" ] && [ "$force" = 0 ]; then
         echo "This system is up to date."
@@ -189,7 +189,7 @@ if [ ! -e "$root/VERSION" ]; then
     fi
 fi
 for need in VERSION shared/install.sh; do
-    [ -e "$root/$need" ] || { echo "Not a Nekos Pi OS update (missing $need)." >&2; exit 1; }
+    [ -e "$root/$need" ] || { echo "Not a Nekos OS update (missing $need)." >&2; exit 1; }
 done
 
 revision=update

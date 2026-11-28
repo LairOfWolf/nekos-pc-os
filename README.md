@@ -1,14 +1,14 @@
-# Nekos Pi OS: PC version
+# Nekos OS
 
-Nekos Pi OS for ordinary PCs and laptops (64-bit Intel/AMD): a familiar
+Nekos OS for ordinary PCs and laptops (64-bit Intel/AMD): a familiar
 Windows 7-style Xfce desktop with original Neko fox artwork, Chromium with a
 ChatGPT shortcut, everyday apps, a Task Manager, and plain `apt` for
-installing and updating. It is the same desktop as the Raspberry Pi version,
-on a Debian 13 base with the firmware and drivers PCs need.
+installing and updating, on a Debian 13 base with the firmware and drivers
+PCs need.
 
 It comes as one file, an `.iso` image. Written to a USB stick, it starts a
-PC into the Nekos desktop without changing anything, and can install Nekos
-Pi OS to the PC's own drive from there.
+PC into the Nekos desktop without changing anything, and can install Nekos OS
+to the PC's own drive from there.
 
 ## Download
 
@@ -32,7 +32,7 @@ on that page, under Assets, take the file ending in `-pc-amd64.iso`
   encryption. No network is needed to install.
 - Debian's firmware for common graphics, sound, Wi-Fi and Bluetooth
   hardware, and processor microcode updates.
-- `update` in the terminal (or Nekos Pi Settings > Updates) updates
+- `update` in the terminal (or Nekos Settings > Updates) updates
   everything in one go: Debian packages, Flatpak apps and the Nekos layer.
   The Nekos layer comes from this repository; no account or token is needed.
 - **Task Manager** (Ctrl+Shift+Esc): running apps and processes, live
@@ -48,8 +48,8 @@ on that page, under Assets, take the file ending in `-pc-amd64.iso`
 VERSION                 Version number
 REVISION                Name of the current revision (what "update" compares)
 CHANGELOG.md            What changed
-shared/                 The desktop itself, the same on the PC and Pi versions
-  install.sh            Turns a minimal Debian-family system into Nekos Pi OS
+shared/                 The desktop itself
+  install.sh            Turns a minimal Debian-family system into Nekos OS
   selftest.sh           Checks an installed system against this project
   packages.list         Apps and desktop components
   packages-remove.list  App stores / graphical updaters that are purged
@@ -70,7 +70,7 @@ platform/pc/            PC only
     hooks/                build steps (apply Nekos, name the start menu entries)
     rootfs/               installer settings, look, steps and launcher
 tools/                  Test update bundles, window-theme generator, VM test driver
-screenshots/            Screenshots of the PC version
+screenshots/            Screenshots
 docs/                   Installing, checking, updating
 ```
 
@@ -85,7 +85,7 @@ PowerShell in this folder:
 
 The first run creates a small Debian builder VM (it downloads the pinned
 Debian ISO and checks its checksum), then builds the image inside it and
-copies `NekosPiOS-<version>-<revision>-pc-amd64.iso`, its `.sha256` and its
+copies `NekosOS-<version>-<revision>-pc-amd64.iso`, its `.sha256` and its
 package list to `dist\`. After a change only the build is needed:
 
 ```powershell

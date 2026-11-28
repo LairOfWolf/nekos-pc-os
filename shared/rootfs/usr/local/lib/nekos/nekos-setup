@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Nekos Pi OS first-start setup.
+"""Nekos OS first-start setup.
 
 Runs once, as root, before the sign-in screen (see nekos-firstboot.service).
 It lets the owner pick a keyboard layout, create their administrator account
@@ -27,7 +27,7 @@ FOX = "/usr/share/icons/hicolor/scalable/apps/nekos-fox.svg"
 XKB_LIST = "/usr/share/X11/xkb/rules/base.lst"
 
 # Groups a desktop administrator normally belongs to. Only the ones that exist
-# on this system are used, so the same list serves the PC preview and the Pi.
+# on this system are used.
 ADMIN_GROUPS = [
     "sudo", "adm", "audio", "video", "plugdev", "netdev", "bluetooth", "lpadmin",
     "scanner", "cdrom", "dip", "users", "input", "render", "dialout",
@@ -131,7 +131,7 @@ window.setup { background-color: #070b14; }
 
 
 def read_release():
-    info = {"NEKOS_NAME": "Nekos Pi OS", "NEKOS_VERSION": ""}
+    info = {"NEKOS_NAME": "Nekos OS", "NEKOS_VERSION": ""}
     try:
         with open("/etc/nekos-release", encoding="utf-8") as fh:
             for line in fh:
@@ -256,7 +256,7 @@ def create_account(username, fullname, password, autologin, layout):
 
 class Setup(Gtk.Window):
     def __init__(self):
-        super().__init__(title="Nekos Pi OS setup")
+        super().__init__(title="Nekos OS setup")
         self.release = read_release()
         self.get_style_context().add_class("setup")
         self.set_decorated(False)
@@ -434,7 +434,7 @@ class Setup(Gtk.Window):
         grid.attach(self.autologin, 0, row, 2, 1)
         row += 1
         hint("Leave this off to be asked for your password at start. sudo always asks for your "
-             "password either way. You can change this later in Nekos Pi Settings.", columns=2)
+             "password either way. You can change this later in Nekos Settings.", columns=2)
 
         footer = Gtk.Box(spacing=12)
         footer.set_margin_top(8)

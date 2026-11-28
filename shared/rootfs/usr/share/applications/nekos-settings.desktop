@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Nekos Pi Settings
+Name=Nekos Settings
 Comment=Sign-in, ChatGPT and terminal options, and version information
 Exec=nekos-settings
 Icon=nekos-fox

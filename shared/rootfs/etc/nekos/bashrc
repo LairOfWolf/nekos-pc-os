@@ -1,4 +1,4 @@
-# Nekos Pi OS interactive shell setup.
+# Nekos OS interactive shell setup.
 #
 # Sourced from /etc/bash.bashrc. It only changes interactive Bash sessions:
 # scripts, cron jobs, scp/rsync and other non-interactive tools return on the
@@ -33,7 +33,7 @@ alias diff >/dev/null 2>&1 || alias diff='diff --color=auto'
 alias ip >/dev/null 2>&1 || alias ip='ip -color=auto'
 
 # --- What this terminal can show ---------------------------------------------
-# "rich": 24-bit colour and a UTF-8 locale (the Nekos Pi OS Terminal and most
+# "rich": 24-bit colour and a UTF-8 locale (the Nekos OS Terminal and most
 #         modern terminals) -> two-line prompt with coloured blocks.
 # "plain": the text console, serial lines, old terminals -> classic one-liner.
 __nekos_rich=0
@@ -209,7 +209,7 @@ __nekos_header() {
     else
         local a=$'\e[1;36m' s=$'\e[1;34m' d=$'\e[37m' r=$'\e[0m'
         printf '%s\n' \
-            "${a} /\\___/\\ ${r}  ${a}${NEKOS_NAME:-Nekos Pi OS}${r} ${s}${NEKOS_VERSION:-}${r}${d}${NEKOS_REVISION:+ ($NEKOS_REVISION)}${r}" \
+            "${a} /\\___/\\ ${r}  ${a}${NEKOS_NAME:-Nekos OS}${r} ${s}${NEKOS_VERSION:-}${r}${d}${NEKOS_REVISION:+ ($NEKOS_REVISION)}${r}" \
             "${a} \\ o o /${r}   ${d}Hide this header: ${r}nekos-header off${d}   Tips: ${r}nekos-help" \
             "${a}  \\_v_/${r}"
     fi

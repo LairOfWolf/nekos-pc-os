@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Install Nekos Pi OS
+Name=Install Nekos OS
 GenericName=Installer
-Comment=Install Nekos Pi OS on this PC
+Comment=Install Nekos OS on this PC
 Exec=nekos-install
 Icon=nekos-fox
 Terminal=false
