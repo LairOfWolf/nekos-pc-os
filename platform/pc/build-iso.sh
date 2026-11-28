@@ -188,6 +188,15 @@ mv "$ISO" "$OUT/$NAME.iso"
 cp "$LIVE/$NAME.packages" "$OUT/$NAME.packages"
 ( cd "$OUT" && sha256sum "$NAME.iso" > "$NAME.iso.sha256" )
 
+# --- Tidy up -----------------------------------------------------------------
+# The build tree (several GB) is not needed once the image exists; downloaded
+# packages stay cached for the next build. Only this build's files stay in
+# the output folder.
+log "Clearing the build tree"
+( cd "$LIVE" && lb clean >/dev/null 2>&1 ) || true
+find "$OUT" -maxdepth 1 -type f ! -name "$NAME.*" -delete
+apt-get clean
+
 log "Done"
 ls -lh "$OUT"
 cat "$OUT/$NAME.iso.sha256"

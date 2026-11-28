@@ -98,6 +98,10 @@ package list to `dist\`. After a change only the build is needed:
 .\platform\pc\build-iso.ps1
 ```
 
+Each build clears its working files afterwards and keeps only the two
+newest images in `dist\` (the current one and the one before it); older ones
+are deleted. `tools\prune-dist.ps1 -WhatIf` shows what that would remove.
+
 `-Fast` uses lighter compression for a quick trial build. On Linux,
 `sudo bash platform/pc/build-iso.sh` on a Debian 13 machine does the same
 build without the VM.

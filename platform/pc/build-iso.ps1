@@ -14,6 +14,10 @@
 
     The builder VM is kept, so after a change only "build" is needed.
 
+    To save disk space, each build clears its working files inside the
+    builder VM afterwards and keeps only the two newest images in the dist
+    folder (tools\prune-dist.ps1; -KeepImages changes the number).
+
     Nothing here touches Windows partitions or any real drive. All VM files
     live under build\ and the deliverable under dist\. Writing the .iso to a
     USB stick is done by the person installing, with a tool of their choice.
@@ -34,7 +38,9 @@ param(
     [int]$SshPort = 2224,
     [int]$HttpPort = 8099,
     [switch]$Fast,
-    [switch]$KeepRunning
+    [switch]$KeepRunning,
+    # How many images to keep in dist\ after a build; older ones are deleted.
+    [int]$KeepImages = 2
 )
 
 $ErrorActionPreference = 'Stop'
@@ -237,7 +243,13 @@ function Invoke-Build {
     $hash = (Get-FileHash $iso -Algorithm SHA256).Hash.ToLower()
     $expected = ((Get-Content "$iso.sha256" -Raw) -split '\s+')[0]
     if ($hash -ne $expected) { throw "The copied image does not match its SHA-256 ($hash, expected $expected)" }
+    # Give the space the build used back to Windows: the builder's virtual
+    # disk shrinks when the guest reports its free space (the disk is
+    # attached with discard on).
+    Invoke-GuestQuiet 'fstrim -av' | Out-Null
     if (-not $KeepRunning) { Stop-BuildVm }
+    # Keep the two newest images in dist\ and delete older ones.
+    & (Join-Path $Root 'tools\prune-dist.ps1') -Keep $KeepImages
     Write-Host ''
     Write-Host "Installer image: $iso"
     Write-Host ("Size           : {0:N0} MB" -f ((Get-Item $iso).Length / 1MB))
