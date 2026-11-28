@@ -104,7 +104,9 @@ session or the boot loader setup under `platform/pc/live/`.
 | Title bars and window buttons | `tools/gen-xfwm4-theme.py` (generates `rootfs/usr/share/themes/Nekos/xfwm4`) |
 | Wallpaper | `artwork/wallpaper-source.png`, `artwork/nekos-wallpaper.svg` (fox) |
 | Fox logo | `artwork/nekos-logo.png`; after replacing it run `python tools/embed-logo.py` |
-| Icons | `rootfs/usr/share/icons/hicolor/scalable/apps/` |
+| Rubbish bin and mouse pointer | `artwork/nekos-bin.png`, `artwork/nekos-cursor.png`; after replacing one run `python tools/make-artwork.py` |
+| Icons | `rootfs/usr/share/icons/hicolor/scalable/apps/`, `rootfs/usr/share/icons/Nekos/` |
+| Which drives stay off the desktop | `rootfs/etc/udev/rules.d/90-nekos-installer-media.rules` |
 | Launchers | `rootfs/usr/share/applications/` |
 | Default apps per file type | `rootfs/etc/xdg/nekos/mimeapps.list` |
 | Installed apps and support libraries | `packages.list`, and `platform/pc/packages.list` for PC hardware |

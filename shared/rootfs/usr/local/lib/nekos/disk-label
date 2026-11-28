@@ -1,0 +1,7 @@
+#!/bin/sh
+# Print the volume label of the whole disk that a partition is on.
+# Used by /etc/udev/rules.d/90-nekos-installer-media.rules, which passes the
+# partition's path under /sys (for example /devices/.../sdb/sdb2).
+disk=$(basename "$(dirname "/sys$1")")
+[ -b "/dev/$disk" ] || exit 1
+exec /usr/sbin/blkid -o value -s LABEL "/dev/$disk"

@@ -6,6 +6,12 @@ ChatGPT shortcut, everyday apps, a Task Manager, and plain `apt` for
 installing and updating, on a Debian 13 base with the firmware and drivers
 PCs need.
 
+**This is the PC version.** Nekos started on the Raspberry Pi, as Nekos Pi
+OS, and Nekos OS has the same theme and look. It is a separate system all the
+same: built for PC hardware, with its own installer, drivers and updates, so
+a few things work a little differently. It does not run on a Raspberry Pi,
+and nothing here is needed for one.
+
 It comes as one file, an `.iso` image. Written to a USB stick, it starts a
 PC into the Nekos desktop without changing anything, and can install Nekos OS
 to the PC's own drive from there.

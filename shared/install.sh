@@ -158,6 +158,11 @@ if [ -n "$old_face" ] && [ "$old_face" != "$(sha256sum /etc/skel/.face | cut -d'
 fi
 
 gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor || true
+gtk-update-icon-cache -q -f -t /usr/share/icons/Nekos || true
+# The paw pointer everywhere, also where the desktop's own setting is not
+# read (the sign-in screen, programs started as root).
+update-alternatives --install /usr/share/icons/default/index.theme x-cursor-theme \
+    /usr/share/icons/Nekos/cursor.theme 95 >/dev/null
 update-desktop-database -q /usr/share/applications /usr/local/share/applications 2>/dev/null || true
 
 # --- 4. Shell hook -----------------------------------------------------------
@@ -213,6 +218,9 @@ systemctl set-default graphical.target
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
     systemctl try-reload-or-restart polkit.service || true
+    # Drive rules (the installer media stays off the desktop).
+    udevadm control --reload || true
+    udevadm trigger --subsystem-match=block --action=change || true
 fi
 
 # --- 7. Release information --------------------------------------------------

@@ -6,6 +6,27 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.1 - bin, paw and taskbar (revision `alpha-2`)
+
+Arrives as an update. Sign out and back in afterwards to see the new icon
+and pointer.
+
+- **The installer stick no longer shows on the desktop.** Left plugged in
+  after installing, the installer's USB stick or disc used to appear as a
+  drive ("Nekos OS 0.4.0", with a disc icon). It is now ignored by the
+  desktop and file manager. Nothing on the stick is changed and it still
+  starts a PC. If it was already showing when the update ran, it goes after
+  the next restart or once the stick is pulled out.
+- **New rubbish bin icon**, on the desktop and in the file manager.
+- **Paw mouse pointer.** The click point is the centre of the paw: what is
+  under the middle of it is what gets clicked. Text, resize, hand and busy
+  pointers are unchanged.
+- **Nekos Settings can hide the taskbar**: "Hide the taskbar automatically"
+  slides it away until the mouse touches the bottom of the screen.
+- The bin and the pointer live in a small "Nekos" icon theme on top of the
+  stock one. If you had picked another icon or pointer theme yourself in
+  Appearance or Mouse settings, yours is kept.
+
 ## 0.4.0 - Nekos OS (revision `alpha-1`)
 
 Arrives as an update on a PC running 0.3.0, and as a new installer image.

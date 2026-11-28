@@ -1,0 +1,15 @@
+# Nekos OS: do not show the installer's own USB stick or disc as a drive.
+#
+# Left plugged in after installing, the installer media would be mounted and
+# get an icon on the desktop like any other removable drive. It is not
+# something to open, so the desktop is told to ignore it (UDISKS_IGNORE).
+# Nothing is deleted or changed on the stick, and it still starts the PC.
+
+# The image itself: an ISO 9660 volume labelled "Nekos OS <version>" (written
+# with underscores by udev). The pattern also covers images made under the
+# system's earlier name.
+SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="iso9660", ENV{ID_FS_LABEL}=="Nekos_*OS_*", ENV{UDISKS_IGNORE}="1"
+
+# On a USB stick the image also has a tiny "EFI boot partition"; hide it too
+# when the stick it is on carries the Nekos label.
+SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ENV{ID_PART_ENTRY_NAME}=="EFI\x20boot\x20partition", PROGRAM=="/usr/local/lib/nekos/disk-label %p", RESULT=="Nekos*OS*", ENV{UDISKS_IGNORE}="1"

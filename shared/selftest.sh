@@ -59,6 +59,11 @@ done
 check "Nekos GTK theme built" test -s /usr/share/themes/Nekos/gtk-3.0/gtk.css
 check "Nekos window theme present" test -s /usr/share/themes/Nekos/xfwm4/themerc
 check "wallpaper present" test -s /usr/share/backgrounds/nekos/nekos-wallpaper.png
+check "rubbish bin icon is installed" test -s /usr/share/icons/Nekos/48x48/places/user-trash.png
+check "paw pointer is installed" test -s /usr/share/icons/Nekos/cursors/left_ptr
+check "paw pointer is the system default" grep -q "Inherits=Nekos" /usr/share/icons/default/index.theme
+check "icon and pointer theme is the default" grep -q 'IconThemeName.*"Nekos"' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml
+check "installer media is kept off the desktop" test -s /etc/udev/rules.d/90-nekos-installer-media.rules
 for icon in nekos-fox nekos-start nekos-terminal nekos-chatgpt; do
     check "icon $icon" test -s "/usr/share/icons/hicolor/scalable/apps/$icon.svg"
 done

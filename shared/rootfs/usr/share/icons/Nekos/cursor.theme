@@ -1,0 +1,3 @@
+# The system-wide default pointer theme points here (see shared/install.sh).
+[Icon Theme]
+Inherits=Nekos
