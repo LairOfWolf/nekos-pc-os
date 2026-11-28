@@ -1,0 +1,14 @@
+# Graphical app stores and graphical package updaters. Nekos Pi OS is
+# maintained with plain apt in a terminal, so these are purged if present
+# (on the Pi base some of them come pre-installed) and are never installed.
+gnome-software
+plasma-discover
+synaptic
+gnome-packagekit
+package-update-indicator
+update-notifier
+software-properties-gtk
+pi-package
+rp-prefapps
+apper
+mintupdate

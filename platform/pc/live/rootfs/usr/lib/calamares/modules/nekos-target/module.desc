@@ -1,0 +1,7 @@
+# Nekos Pi OS installer step; see /usr/share/calamares/helpers/nekos-target
+---
+type:       "job"
+name:       "nekos-target"
+interface:  "process"
+command:    "/usr/share/calamares/helpers/nekos-target"
+timeout:    1200

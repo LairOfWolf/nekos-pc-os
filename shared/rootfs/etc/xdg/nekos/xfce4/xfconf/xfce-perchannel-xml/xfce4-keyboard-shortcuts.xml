@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Nekos Pi OS keyboard shortcuts, added to Xfce's stock defaults
+     (Alt+Tab, Alt+F4, Super+D show desktop, Super+E files and so on stay as they are).
+     Xfce copies "default" into each user's own shortcuts on first sign-in. -->
+<channel name="xfce4-keyboard-shortcuts" version="1.0">
+  <property name="commands" type="empty">
+    <property name="default" type="empty">
+      <property name="&lt;Primary&gt;&lt;Alt&gt;t" type="string" value="nekos-terminal"/>
+      <property name="Super_L" type="string" value="xfce4-popup-whiskermenu"/>
+      <property name="&lt;Super&gt;e" type="string" value="thunar"/>
+      <property name="&lt;Super&gt;r" type="string" value="xfce4-appfinder --collapsed">
+        <property name="startup-notify" type="bool" value="true"/>
+      </property>
+      <property name="&lt;Primary&gt;&lt;Shift&gt;Escape" type="string" value="nekos-taskmanager"/>
+      <property name="Print" type="string" value="xfce4-screenshooter"/>
+    </property>
+  </property>
+</channel>

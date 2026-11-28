@@ -1,0 +1,38 @@
+#!/bin/sh
+# Run an AppImage (a single-file Linux app). This is what opens when you
+# double-click a .AppImage file: it checks the app matches this computer,
+# asks once before marking a downloaded file as runnable, then starts it.
+file=$1
+ask=/usr/local/lib/nekos/nekos-ask
+if [ -z "$file" ] || [ ! -f "$file" ]; then
+    echo "Usage: nekos-appimage-run <app.AppImage>" >&2
+    exit 2
+fi
+file=$(readlink -f "$file")
+name=$(basename "$file")
+
+kind=$(file -b "$file" 2>/dev/null)
+machine=$(uname -m)
+wrong=""
+case $machine in
+    aarch64) case $kind in *x86-64*|*80386*) wrong="Intel/AMD PCs (x86)" ;; esac ;;
+    x86_64) case $kind in *aarch64*|*ARM,*) wrong="ARM computers such as the Raspberry Pi" ;; esac ;;
+esac
+if [ -n "$wrong" ]; then
+    "$ask" info "This app cannot run here" \
+        "\"$name\" is built for $wrong, and this computer is $machine. Look for a download marked $machine."
+    exit 1
+fi
+
+if [ ! -x "$file" ]; then
+    "$ask" question "Run this app?" \
+        "\"$name\" is a downloaded app. Only run apps from a source you trust. It will be marked as runnable and started." \
+        || exit 0
+    chmod u+x "$file" || {
+        "$ask" info "Could not start the app" "\"$name\" could not be marked as runnable. Copy it to your Home folder and try again."
+        exit 1
+    }
+fi
+
+cd "$(dirname "$file")" || exit 1
+exec "$file"

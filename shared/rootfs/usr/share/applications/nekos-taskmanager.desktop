@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Task Manager
+GenericName=Nekos Task Manager
+Comment=See what is running, end a stuck app, and watch CPU, memory, disk and network use
+Exec=nekos-taskmanager
+Icon=nekos-taskmanager
+Terminal=false
+Categories=System;Monitor;GTK;
+Keywords=task;manager;process;processes;performance;cpu;memory;ram;kill;end;startup;monitor;
+StartupNotify=true
+StartupWMClass=nekos-taskmanager

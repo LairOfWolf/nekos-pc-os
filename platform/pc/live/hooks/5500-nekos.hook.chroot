@@ -1,0 +1,52 @@
+#!/bin/bash
+# live-build hook, run inside the image while it is built: turn the plain
+# Debian system into Nekos Pi OS and set up the installer.
+#
+# build-iso.sh puts this project at /opt/nekos-src before hooks run.
+set -euo pipefail
+
+SRC=/opt/nekos-src
+VERSION=$(tr -d '[:space:]' < "$SRC/VERSION")
+REVISION=$(tr -d '[:space:]' < "$SRC/REVISION")
+
+# 1. The same shared installer the Pi version uses.
+bash "$SRC/shared/install.sh" --platform pc --revision "$REVISION"
+
+# 2. No first-start wizard on a PC: the live session has its own account and
+#    the installer asks for the owner's name and password.
+rm -f /var/lib/nekos/firstboot-pending
+
+# 3. Installer settings, look and launcher.
+echo "==> Setting up the installer"
+stage=$(mktemp -d)
+cp -r "$SRC/platform/pc/live/rootfs/." "$stage/"
+chown -R root:root "$stage"
+find "$stage" -type d -exec chmod 755 {} +
+find "$stage" -type f -exec chmod 644 {} +
+chmod 755 "$stage"/usr/local/bin/* "$stage"/usr/share/calamares/helpers/*
+{ grep -rlI $'\r' "$stage" 2>/dev/null || true; } | xargs -r sed -i 's/\r$//'
+# File by file, as shared/install.sh does, so existing folders keep their
+# owner and mode (/usr/local is root:staff 2775 on Debian).
+( cd "$stage" && find . -type f -print0 ) | while IFS= read -r -d '' f; do
+    f=${f#./}
+    install -D -o root -g root -m "$(stat -c %a "$stage/$f")" "$stage/$f" "/$f"
+done
+rm -rf "$stage"
+
+brand=/etc/calamares/branding/nekos
+sed -i "s/@VERSION@/$VERSION/g" "$brand/branding.desc"
+rsvg-convert -w 256 -h 256 /usr/share/icons/hicolor/scalable/apps/nekos-fox.svg -o "$brand/nekos-logo.png"
+rsvg-convert -w 960 -h 540 "$SRC/shared/artwork/nekos-wallpaper.svg" -o "$brand/welcome.png"
+
+# Debian's own "Install Debian" launcher and desktop icon are replaced by the
+# Nekos ones (usr/share/applications/nekos-install.desktop).
+rm -f /etc/xdg/autostart/calamares-desktop-icon.desktop
+for launcher in calamares-install-debian.desktop calamares.desktop; do
+    f=/usr/share/applications/$launcher
+    [ -f "$f" ] && sed -i -e '/^NoDisplay=/d' -e '/^\[Desktop Entry\]/a NoDisplay=true' "$f"
+done
+update-desktop-database -q /usr/share/applications 2>/dev/null || true
+
+# 4. Leave no copy of the build tree in the image.
+rm -rf "$SRC"
+echo "==> Nekos Pi OS $VERSION ($REVISION) image contents are ready"

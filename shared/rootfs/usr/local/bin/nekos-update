@@ -1,0 +1,205 @@
+#!/bin/bash
+# Apply Nekos Pi OS changes (theme, layout, artwork, terminal, launchers, added
+# packages) to this running system. Debian/Raspberry Pi package updates still
+# come from: sudo apt update && sudo apt upgrade
+#
+#   sudo nekos-update               update from GitHub (repository in /etc/nekos/update.conf)
+#   sudo nekos-update --check       only say whether an update is available
+#   sudo nekos-update --set-token   store the read-only GitHub token for the private repository
+#   sudo nekos-update --local       take a test bundle from the Windows PC running this
+#                                   VirtualBox preview (tools\make-update.ps1 -Serve)
+#   sudo nekos-update <url-or-file> use a specific bundle (.tar.gz)
+#
+#   --force   install even if this revision is already installed
+#   --yes     do not ask before installing
+set -euo pipefail
+
+CONF=/etc/nekos/update.conf
+TOKEN_FILE=/etc/nekos/update-token
+LOCAL_URL=http://10.0.2.2:8765/nekos-update.tar.gz
+
+NEKOS_UPDATE_REPO=""
+NEKOS_UPDATE_BRANCH="main"
+# "yes": the repository is private and each device stores a read-only token.
+# "no": it is public and needs none. Unset means private, as it always was.
+NEKOS_UPDATE_PRIVATE="yes"
+# shellcheck disable=SC1090
+[ -r "$CONF" ] && . "$CONF"
+
+mode=github
+src=""
+force=0
+yes=0
+for arg in "$@"; do
+    case $arg in
+        --check) mode=check ;;
+        --set-token) mode=set-token ;;
+        --local) mode=bundle; src=$LOCAL_URL ;;
+        --force) force=1 ;;
+        --yes|-y) yes=1 ;;
+        -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -*) echo "Unknown option: $arg (try --help)" >&2; exit 2 ;;
+        *) mode=bundle; src=$arg ;;
+    esac
+done
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "This needs administrator rights. Run: sudo nekos-update $*" >&2
+    exit 1
+fi
+
+installed_version=unknown
+installed_revision=unknown
+platform=pc
+if [ -r /etc/nekos-release ]; then
+    # shellcheck disable=SC1091
+    . /etc/nekos-release
+    installed_version=${NEKOS_VERSION:-unknown}
+    installed_revision=${NEKOS_REVISION:-unknown}
+    platform=${NEKOS_PLATFORM:-pc}
+fi
+
+# --- GitHub access -----------------------------------------------------------
+# The token never appears on a command line (where other users could see it):
+# curl reads it from a config passed on standard input.
+github() { # github <accept-type> <api-path> [curl options...]
+    local accept=$1 path=$2
+    shift 2
+    {
+        printf 'header = "Accept: %s"\n' "$accept"
+        printf 'header = "X-GitHub-Api-Version: 2022-11-28"\n'
+        if [ -s "$TOKEN_FILE" ]; then
+            printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '[:space:]' < "$TOKEN_FILE")"
+        fi
+    } | curl -fsSL --connect-timeout 15 -K - "$@" "https://api.github.com/repos/$NEKOS_UPDATE_REPO/$path"
+}
+
+github_help() {
+    echo "Could not reach the update repository ($NEKOS_UPDATE_REPO, branch $NEKOS_UPDATE_BRANCH)." >&2
+    if [ "$NEKOS_UPDATE_PRIVATE" != yes ]; then
+        echo "Check the network connection and try again." >&2
+    elif [ ! -s "$TOKEN_FILE" ]; then
+        echo "The repository is private and this device has no access token yet." >&2
+        echo "Create a read-only token on GitHub, then run: sudo nekos-update --set-token" >&2
+        echo "Steps: see \"Updating from GitHub\" in docs/APPLYING-CHANGES.md" >&2
+    else
+        echo "Check the network connection. If the token has expired or was removed," >&2
+        echo "store a new one with: sudo nekos-update --set-token" >&2
+    fi
+}
+
+need_repo() {
+    if [ -z "$NEKOS_UPDATE_REPO" ]; then
+        echo "No update repository is configured in $CONF." >&2
+        exit 1
+    fi
+}
+
+if [ "$mode" = set-token ]; then
+    need_repo
+    if [ "$NEKOS_UPDATE_PRIVATE" != yes ]; then
+        echo "This system updates from a public repository ($NEKOS_UPDATE_REPO)."
+        echo "No token is needed; nothing changed."
+        exit 0
+    fi
+    echo "Paste a GitHub token that can only READ the repository $NEKOS_UPDATE_REPO."
+    echo "Nothing is shown while you paste. Press Enter when done."
+    read -rs -p "Token: " token
+    echo
+    token=$(printf '%s' "$token" | tr -d '[:space:]')
+    if [ -z "$token" ]; then
+        echo "No token entered; nothing changed." >&2
+        exit 1
+    fi
+    (umask 077 && printf '%s\n' "$token" > "$TOKEN_FILE")
+    unset token
+    if available=$(github "application/vnd.github.raw+json" "contents/REVISION?ref=$NEKOS_UPDATE_BRANCH" 2>/dev/null); then
+        echo "Token saved. The repository answers; its current revision is: $(printf '%s' "$available" | tr -d '[:space:]')"
+    else
+        echo "Token saved, but the repository did not accept it. Check that the token" >&2
+        echo "has \"Contents: Read-only\" access to $NEKOS_UPDATE_REPO, then run this again." >&2
+        exit 1
+    fi
+    exit 0
+fi
+
+work=$(mktemp -d /tmp/nekos-update.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+bundle="$work/bundle.tar.gz"
+
+if [ "$mode" = github ] || [ "$mode" = check ]; then
+    need_repo
+    if ! available=$(github "application/vnd.github.raw+json" "contents/REVISION?ref=$NEKOS_UPDATE_BRANCH" 2>/dev/null); then
+        github_help
+        exit 1
+    fi
+    available=$(printf '%s' "$available" | tr -d '[:space:]')
+    echo "Installed : Nekos Pi OS $installed_version ($installed_revision)"
+    echo "Available : $available   [github.com/$NEKOS_UPDATE_REPO, branch $NEKOS_UPDATE_BRANCH]"
+    if [ "$available" = "$installed_revision" ] && [ "$force" = 0 ]; then
+        echo "This system is up to date."
+        exit 0
+    fi
+    if [ "$mode" = check ]; then
+        echo "An update is available. Install it with: sudo nekos-update"
+        exit 0
+    fi
+    if [ "$yes" = 0 ] && [ -t 0 ]; then
+        read -r -p "Install this update now? [Y/n] " answer
+        case $answer in n|N|no|NO) echo "Update cancelled."; exit 0 ;; esac
+    fi
+    echo "Downloading from GitHub ..."
+    if ! github "application/vnd.github+json" "tarball/$NEKOS_UPDATE_BRANCH" -o "$bundle"; then
+        github_help
+        exit 1
+    fi
+else
+    case $src in
+        http://*|https://*)
+            echo "Fetching $src"
+            if ! curl -fsSL --connect-timeout 10 -o "$bundle" "$src"; then
+                echo "Could not download the bundle." >&2
+                echo "On Windows, start the test server first: tools\\make-update.ps1 -Serve" >&2
+                exit 1
+            fi
+            ;;
+        *)
+            [ -r "$src" ] || { echo "Cannot read $src" >&2; exit 1; }
+            cp "$src" "$bundle"
+            ;;
+    esac
+    # A bundle that did not come from GitHub over HTTPS: confirm it is the one
+    # that was made, by comparing checksums by eye.
+    sum=$(sha256sum "$bundle" | cut -d' ' -f1)
+    echo "Bundle SHA-256: $sum"
+    if [ "$yes" = 0 ] && [ -t 0 ]; then
+        read -r -p "Does this match the checksum shown where the bundle was made? [y/N] " answer
+        case $answer in y|Y|yes|YES) ;; *) echo "Update cancelled."; exit 1 ;; esac
+    fi
+fi
+
+mkdir "$work/src"
+tar -xzf "$bundle" -C "$work/src"
+root="$work/src"
+# GitHub archives wrap everything in one top-level folder.
+if [ ! -e "$root/VERSION" ]; then
+    only=$(find "$root" -mindepth 1 -maxdepth 1 -type d)
+    if [ "$(printf '%s\n' "$only" | wc -l)" -eq 1 ] && [ -e "$only/VERSION" ]; then
+        root=$only
+    fi
+fi
+for need in VERSION shared/install.sh; do
+    [ -e "$root/$need" ] || { echo "Not a Nekos Pi OS update (missing $need)." >&2; exit 1; }
+done
+
+revision=update
+[ -r "$root/REVISION" ] && revision=$(tr -d '[:space:]' < "$root/REVISION")
+
+bash "$root/shared/install.sh" --platform "$platform" --revision "$revision" --update
+
+# shellcheck disable=SC1091
+. /etc/nekos-release
+echo
+echo "Updated: $installed_version ($installed_revision)  ->  $NEKOS_VERSION ($NEKOS_REVISION)"
+echo "Sign out and back in to see the changes."
+echo "If the changelog mentions taskbar or desktop layout changes, run nekos-desktop-reset after signing in."

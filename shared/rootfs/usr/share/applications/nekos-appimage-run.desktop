@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Run AppImage
+Comment=Start a single-file AppImage application
+Exec=nekos-appimage-run %f
+Icon=application-x-executable
+Terminal=false
+NoDisplay=true
+MimeType=application/vnd.appimage;application/x-iso9660-appimage;application/x-appimage;

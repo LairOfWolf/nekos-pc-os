@@ -1,0 +1,5 @@
+# Large, reproducible build outputs stay out of version control.
+/build/
+/dist/
+__pycache__/
+*.pyc

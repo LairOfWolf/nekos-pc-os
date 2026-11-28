@@ -1,0 +1,47 @@
+#!/bin/sh
+# Runs one update action in a terminal window and waits for Enter at the end,
+# so the result stays readable. Opened by the buttons in Nekos Pi Settings.
+#
+#   update-window all            everything: system and apps, Flatpak apps, Nekos Pi OS
+#   update-window file <bundle>  offline: a nekos-update.tar.gz from a USB stick
+#   update-window connect        store this device's read-only GitHub token
+pause() { printf '\nPress Enter to close this window.'; read -r _; }
+
+case ${1:-} in
+all)
+    printf 'Updating this computer. Your password is needed to install updates.\n'
+    update
+    ;;
+file)
+    file=${2:-}
+    if [ ! -r "$file" ]; then
+        echo "Cannot read the update file: $file"
+        pause
+        exit 1
+    fi
+    printf 'Installing a Nekos Pi OS update from a file:\n  %s\n\n' "$file"
+    printf 'The checksum shown next should match the one shown on the PC where the\nfile was made. Your password is needed to install it.\n\n'
+    sudo nekos-update "$file"
+    ;;
+connect)
+    cat <<'EOF'
+Connect this computer to the Nekos Pi OS update repository on GitHub.
+
+You need a read-only token for the repository. To make one, sign in to
+GitHub in the browser, then: your picture > Settings > Developer settings >
+Personal access tokens > Fine-grained tokens > Generate new token.
+Choose "Only select repositories" > the Nekos Pi OS repository, and under Repository
+permissions set Contents to Read-only. Copy the token it shows.
+
+Paste it below with Ctrl+Shift+V (nothing appears while you paste), then
+press Enter. Your password is asked first.
+
+EOF
+    sudo nekos-update --set-token
+    ;;
+*)
+    echo "Usage: update-window all | file <bundle> | connect" >&2
+    exit 2
+    ;;
+esac
+pause

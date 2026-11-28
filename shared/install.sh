@@ -1,0 +1,221 @@
+#!/bin/bash
+# Nekos Pi OS shared installer.
+#
+# Turns a minimal Debian-family system into Nekos Pi OS. The same script runs
+#   - inside the PC preview VM            (--platform pc, Debian 13 amd64)
+#   - inside the pi-gen chroot for the Pi (--platform pi, Raspberry Pi OS arm64)
+#   - on an installed system via nekos-update (--update)
+# so the desktop layout, theme, artwork, terminal profile and launchers are
+# defined once, here and in shared/rootfs.
+#
+# It is safe to run repeatedly. One-time system defaults (locale, time zone,
+# keyboard, first-start wizard) are applied only on the first run so an update
+# never undoes a choice the owner made later.
+set -euo pipefail
+
+PLATFORM=""
+REVISION="dev"
+UPDATE=0
+while [ $# -gt 0 ]; do
+    case $1 in
+        --platform) PLATFORM=$2; shift 2 ;;
+        --revision) REVISION=$2; shift 2 ;;
+        --update) UPDATE=1; shift ;;
+        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+        *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+done
+
+case $PLATFORM in
+    pc|pi) ;;
+    *) echo "Usage: install.sh --platform pc|pi [--revision NAME] [--update]" >&2; exit 2 ;;
+esac
+[ "$(id -u)" -eq 0 ] || { echo "install.sh must run as root." >&2; exit 1; }
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+SRC=$(dirname "$HERE")
+VERSION=$(tr -d '[:space:]' < "$SRC/VERSION")
+STATE=/var/lib/nekos
+export DEBIAN_FRONTEND=noninteractive
+export LC_ALL=C.UTF-8
+
+log() { printf '\n==> %s\n' "$*"; }
+read_list() { sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$1"; }
+
+mkdir -p "$STATE"
+
+# --- 1. Packages -------------------------------------------------------------
+log "Installing packages"
+PKGS=()
+while read -r pkg; do PKGS+=("$pkg"); done < <(read_list "$HERE/packages.list")
+if [ -f "$SRC/platform/$PLATFORM/packages.list" ]; then
+    while read -r pkg; do PKGS+=("$pkg"); done < <(read_list "$SRC/platform/$PLATFORM/packages.list")
+fi
+apt-get update
+apt-get install -y --no-install-recommends "${PKGS[@]}"
+
+# Flatpak: add the Flathub source so "flatpak install flathub <app>" works.
+# This adds no apps and no store window. Needs the network; skipped quietly
+# without it and retried on the next run.
+if command -v flatpak >/dev/null 2>&1; then
+    flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
+        || echo "Note: could not add the Flathub source now (no network?)."
+fi
+
+log "Removing graphical app stores and package updaters"
+PURGE=()
+while read -r pkg; do
+    if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'ok installed'; then
+        PURGE+=("$pkg")
+    fi
+done < <(read_list "$HERE/packages-remove.list")
+if [ ${#PURGE[@]} -gt 0 ]; then
+    apt-get purge -y "${PURGE[@]}"
+fi
+
+# --- 2. Files ----------------------------------------------------------------
+log "Copying Nekos Pi OS files"
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+cp -r "$HERE/rootfs/." "$stage/"
+chown -R root:root "$stage"
+find "$stage" -type d -exec chmod 755 {} +
+find "$stage" -type f -exec chmod 644 {} +
+chmod 755 "$stage"/usr/local/bin/* "$stage"/usr/local/lib/nekos/*
+# Normalise line endings in case the project was checked out with CRLF.
+{ grep -rlI $'\r' "$stage" 2>/dev/null || true; } | xargs -r sed -i 's/\r$//'
+# Files are put in place one by one. Folders that already exist are never
+# touched (not their owner, not their mode, not even for a moment), which
+# matters when this runs as an update on a system that is in use: copying
+# with tar briefly locks / , /usr and /etc against every other program.
+# Each file is replaced as a new file, so a script that is running keeps
+# reading its old copy.
+umask 022
+( cd "$stage" && find . -type f -print0 ) | while IFS= read -r -d '' f; do
+    f=${f#./}
+    install -D -o root -g root -m "$(stat -c %a "$stage/$f")" "$stage/$f" "/$f"
+done
+if [ -n "$(find "$stage" -type l -print -quit)" ]; then
+    echo "shared/rootfs contains symbolic links, which the installer does not copy." >&2
+    exit 1
+fi
+
+# --- 3. Theme, wallpaper, icons ---------------------------------------------
+log "Building the Nekos theme"
+bash "$HERE/theme/build-theme.sh"
+
+python3 "$HERE/theme/make-header.py" /etc/nekos/header.ansi
+
+log "Preparing wallpapers"
+mkdir -p /usr/share/backgrounds/nekos
+rsvg-convert -w 1920 -h 1080 "$HERE/artwork/nekos-wallpaper.svg" -o /usr/share/backgrounds/nekos/nekos-fox.png
+custom=""
+for candidate in "$HERE"/artwork/wallpaper-source.png "$HERE"/artwork/wallpaper-source.jpg "$HERE"/artwork/wallpaper-source.jpeg; do
+    [ -f "$candidate" ] && custom=$candidate && break
+done
+if [ -n "$custom" ]; then
+    # The owner's chosen picture is the default wallpaper and sign-in background.
+    python3 - "$custom" /usr/share/backgrounds/nekos/nekos-wallpaper.png <<'PY'
+import sys
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]).savev(sys.argv[2], "png", ["compression"], ["6"])
+PY
+else
+    cp /usr/share/backgrounds/nekos/nekos-fox.png /usr/share/backgrounds/nekos/nekos-wallpaper.png
+fi
+if [ -d /usr/share/images/desktop-base ]; then
+    update-alternatives --install /usr/share/images/desktop-base/desktop-background desktop-background \
+        /usr/share/backgrounds/nekos/nekos-wallpaper.png 90 >/dev/null
+fi
+
+log "Tidying the app menu"
+mkdir -p /usr/local/share/applications
+while read -r id; do
+    orig="/usr/share/applications/$id"
+    over="/usr/local/share/applications/$id"
+    if [ -f "$orig" ]; then
+        # A full copy marked NoDisplay, so Exec and Icon keep working for anything that calls it.
+        sed -e '/^NoDisplay=/d' -e '/^\[Desktop Entry\]/a NoDisplay=true' "$orig" > "$over"
+    else
+        rm -f "$over"
+    fi
+done < <(read_list "$HERE/menu-hidden.list")
+
+# New accounts start with the fox as their picture (sign-in screen and app menu).
+rsvg-convert -w 256 -h 256 /usr/share/icons/hicolor/scalable/apps/nekos-fox.svg -o /etc/skel/.face
+
+gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor || true
+update-desktop-database -q /usr/share/applications /usr/local/share/applications 2>/dev/null || true
+
+# --- 4. Shell hook -----------------------------------------------------------
+# /etc/bash.bashrc is read by every interactive Bash, for users and root alike.
+if ! grep -q '/etc/nekos/bashrc' /etc/bash.bashrc; then
+    log "Adding the Nekos prompt hook to /etc/bash.bashrc"
+    cat >> /etc/bash.bashrc <<'EOF'
+
+# >>> Nekos Pi OS >>> prompt, welcome header and completion for interactive shells
+[ -r /etc/nekos/bashrc ] && . /etc/nekos/bashrc
+# <<< Nekos Pi OS <<<
+EOF
+fi
+
+# --- 5. One-time system defaults --------------------------------------------
+if [ ! -e "$STATE/system-defaults-applied" ]; then
+    log "Applying system defaults: English (Australia), Australia/Brisbane, US keyboard"
+    sed -i -e 's/^# *\(en_AU\.UTF-8 UTF-8\)/\1/' -e 's/^# *\(en_US\.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+    grep -q '^en_AU.UTF-8 UTF-8' /etc/locale.gen || echo 'en_AU.UTF-8 UTF-8' >> /etc/locale.gen
+    locale-gen
+    update-locale LANG=en_AU.UTF-8 LANGUAGE=en_AU:en
+
+    ln -sf /usr/share/zoneinfo/Australia/Brisbane /etc/localtime
+    echo Australia/Brisbane > /etc/timezone
+
+    cat > /etc/default/keyboard <<'EOF'
+# Keyboard layout for the console, the sign-in screen and new accounts.
+# Chosen in the first-start wizard; change with: sudo dpkg-reconfigure keyboard-configuration
+XKBMODEL="pc105"
+XKBLAYOUT="us"
+XKBVARIANT=""
+XKBOPTIONS=""
+BACKSPACE="guess"
+EOF
+    echo a4 > /etc/papersize
+
+    # Arm the first-start wizard unless a regular account already exists.
+    if ! awk -F: '$3 >= 1000 && $3 < 60000 { found = 1 } END { exit !found }' /etc/passwd; then
+        : > "$STATE/firstboot-pending"
+    fi
+    : > "$STATE/system-defaults-applied"
+fi
+
+# --- 6. Services -------------------------------------------------------------
+log "Enabling services"
+systemctl enable NetworkManager.service lightdm.service nekos-firstboot.service
+systemctl enable bluetooth.service 2>/dev/null || true
+systemctl set-default graphical.target
+# On a running system (an update): load new or changed service files and
+# permission rules now. Inside an image build these are ignored.
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    systemctl try-reload-or-restart polkit.service || true
+fi
+
+# --- 7. Release information --------------------------------------------------
+cat > /etc/nekos-release <<EOF
+NEKOS_NAME="Nekos Pi OS"
+NEKOS_VERSION="$VERSION"
+NEKOS_REVISION="$REVISION"
+NEKOS_PLATFORM="$PLATFORM"
+NEKOS_BUILD_DATE="$(date -u +%Y-%m-%d)"
+EOF
+printf 'Nekos Pi OS %s \\n \\l\n\n' "$VERSION" > /etc/issue
+
+# --- 8. Platform-specific steps ---------------------------------------------
+if [ -f "$SRC/platform/$PLATFORM/post-install.sh" ]; then
+    log "Running $PLATFORM platform steps"
+    NEKOS_UPDATE=$UPDATE bash "$SRC/platform/$PLATFORM/post-install.sh"
+fi
+
+log "Nekos Pi OS $VERSION ($REVISION, $PLATFORM) is installed"

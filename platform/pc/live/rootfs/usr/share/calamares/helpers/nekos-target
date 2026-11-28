@@ -1,0 +1,82 @@
+#!/bin/bash
+# Installer step (runs in the live system, as root, from Calamares), after the
+# boot loader is on the disk: turn the copied image into the owner's system.
+#
+#   1. remove what only the installer image needs (live boot, the installer)
+#   2. record automatic sign-in the Nekos way, so Nekos Pi Settings shows it
+#   3. tell grub-pc which disk it lives on, so later updates refresh it
+#   4. keep the boot loader's name for the system as Debian set it
+#   5. no first-start wizard: the installer already made the account
+set -u
+
+CHROOT=$(mount | grep proc | grep calamares | awk '{print $3}' | sed -e "s#/proc##g" | head -1)
+if [ -z "$CHROOT" ] || [ ! -d "$CHROOT/etc/apt" ]; then
+    echo "nekos-target: the new system is not mounted" >&2
+    exit 1
+fi
+export DEBIAN_FRONTEND=noninteractive
+
+echo "==> Removing the live system and the installer from the new system"
+REMOVE=""
+for pkg in live-boot live-boot-initramfs-tools live-boot-doc live-config live-config-systemd \
+           live-config-doc live-tools user-setup calamares calamares-settings-debian; do
+    if chroot "$CHROOT" dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'ok installed'; then
+        REMOVE="$REMOVE $pkg"
+    fi
+done
+if [ -n "$REMOVE" ]; then
+    # shellcheck disable=SC2086
+    chroot "$CHROOT" apt-get -q -y purge $REMOVE || echo "Note: could not remove:$REMOVE"
+    chroot "$CHROOT" apt-get -q -y autoremove --purge || true
+fi
+rm -rf "$CHROOT/etc/calamares" "$CHROOT/usr/share/calamares/helpers" \
+       "$CHROOT"/usr/lib/calamares/modules/nekos-* \
+       "$CHROOT/usr/share/applications/nekos-install.desktop" \
+       "$CHROOT/etc/xdg/autostart/nekos-install-icon.desktop" \
+       "$CHROOT/usr/local/bin/nekos-install" "$CHROOT/usr/local/bin/nekos-install-icon"
+rmdir "$CHROOT/usr/share/calamares" "$CHROOT/usr/lib/calamares/modules" "$CHROOT/usr/lib/calamares" 2>/dev/null
+
+echo "==> Automatic sign-in"
+LIGHTDM="$CHROOT/etc/lightdm/lightdm.conf"
+if [ -f "$LIGHTDM" ]; then
+    auto=$(sed -n 's/^autologin-user=//p' "$LIGHTDM" | head -1)
+    # Keep the main file stock; nekos-autologin owns this setting.
+    sed -i -e 's/^autologin-user=.*/#autologin-user=/' "$LIGHTDM"
+    if [ -n "$auto" ] && chroot "$CHROOT" id "$auto" >/dev/null 2>&1; then
+        chroot "$CHROOT" /usr/local/bin/nekos-autologin on "$auto"
+    fi
+fi
+
+if [ ! -d /sys/firmware/efi/efivars ]; then
+    echo "==> Recording the boot disk for grub-pc"
+    disk=$(chroot "$CHROOT" grub-probe --target=disk /boot 2>/dev/null | head -1)
+    if [ -b "$disk" ]; then
+        stable=$disk
+        for link in /dev/disk/by-id/*; do
+            case $link in *-part[0-9]*|*/wwn-*|*/nvme-eui.*) continue ;; esac
+            if [ "$(readlink -f "$link")" = "$disk" ]; then stable=$link; break; fi
+        done
+        echo "grub-pc grub-pc/install_devices multiselect $stable" | chroot "$CHROOT" debconf-set-selections
+        echo "    $stable"
+    fi
+fi
+
+# The boot loader's own name for the system stays "Debian". grub-install
+# names the folder on the EFI partition after GRUB_DISTRIBUTOR, and Debian's
+# Secure Boot-signed GRUB only reads its settings from EFI/debian. The
+# installer's grubcfg step rewrites this line (and quotes it so that it no
+# longer works), so it is set plainly here. The name shown in the boot menu
+# comes from /etc/default/grub.d/nekos.cfg instead.
+echo "==> Boot loader name"
+GRUB_DEFAULT_FILE="$CHROOT/etc/default/grub"
+if [ -f "$GRUB_DEFAULT_FILE" ]; then
+    if grep -q '^GRUB_DISTRIBUTOR=' "$GRUB_DEFAULT_FILE"; then
+        sed -i 's|^GRUB_DISTRIBUTOR=.*|GRUB_DISTRIBUTOR="Debian"|' "$GRUB_DEFAULT_FILE"
+    else
+        echo 'GRUB_DISTRIBUTOR="Debian"' >> "$GRUB_DEFAULT_FILE"
+    fi
+    chroot "$CHROOT" update-grub || echo "Note: update-grub reported a problem"
+fi
+
+rm -f "$CHROOT/var/lib/nekos/firstboot-pending"
+exit 0

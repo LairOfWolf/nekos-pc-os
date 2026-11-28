@@ -1,0 +1,14 @@
+# Everything that lands inside the Linux image must keep LF line endings,
+# even when the repository is checked out on Windows.
+*           text=auto eol=lf
+*.ps1       text eol=crlf
+*.cmd       text eol=crlf
+*.png       binary
+*.iso       binary
+*.xz        binary
+
+# Left out of the archive GitHub hands to "nekos-update", so an update
+# downloads only what it installs.
+/screenshots  export-ignore
+/docs         export-ignore
+/tools        export-ignore

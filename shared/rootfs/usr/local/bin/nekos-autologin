@@ -1,0 +1,43 @@
+#!/bin/sh
+# Turn automatic sign-in on or off. Needs root: sudo nekos-autologin on
+#   nekos-autologin on [user] | off | status
+conf=/etc/lightdm/lightdm.conf.d/60-nekos-autologin.conf
+
+case "${1:-status}" in
+    status)
+        if [ -r "$conf" ]; then
+            user=$(sed -n 's/^autologin-user=//p' "$conf")
+            echo "on${user:+ ($user)}"
+        else
+            echo off
+        fi
+        exit 0
+        ;;
+esac
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "This needs administrator rights. Run: sudo nekos-autologin $*" >&2
+    exit 1
+fi
+
+case "$1" in
+    on)
+        user="${2:-${PKEXEC_UID:+$(id -nu "$PKEXEC_UID")}}"
+        user="${user:-${SUDO_USER:-}}"
+        if [ -z "$user" ] || [ "$user" = root ] || ! id "$user" >/dev/null 2>&1; then
+            echo "Usage: sudo nekos-autologin on <username>" >&2
+            exit 2
+        fi
+        mkdir -p "$(dirname "$conf")"
+        printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$user" > "$conf"
+        echo "Automatic sign-in is on for $user. It takes effect at the next start."
+        ;;
+    off)
+        rm -f "$conf"
+        echo "Automatic sign-in is off. You will be asked for your password at start."
+        ;;
+    *)
+        echo "Usage: nekos-autologin on [user]|off|status" >&2
+        exit 2
+        ;;
+esac

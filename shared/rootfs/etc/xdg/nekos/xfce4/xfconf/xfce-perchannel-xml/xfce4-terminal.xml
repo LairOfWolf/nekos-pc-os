@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Nekos Pi OS Terminal profile: deep night-sky navy with crimson, cyan,
+     violet and amber accents taken from the default wallpaper, JetBrains Mono,
+     and a slightly see-through background. Users change any of it in
+     Edit > Preferences. -->
+<channel name="xfce4-terminal" version="1.0">
+  <property name="font-use-system" type="bool" value="false"/>
+  <property name="font-name" type="string" value="JetBrains Mono 11"/>
+  <property name="font-allow-bold" type="bool" value="true"/>
+
+  <property name="color-use-theme" type="bool" value="false"/>
+  <property name="color-foreground" type="string" value="#d7e3f7"/>
+  <property name="color-background" type="string" value="#0b1220"/>
+  <property name="color-cursor-use-default" type="bool" value="false"/>
+  <property name="color-cursor" type="string" value="#ff4f6d"/>
+  <property name="color-cursor-foreground" type="string" value="#0b1220"/>
+  <property name="color-selection-use-default" type="bool" value="false"/>
+  <property name="color-selection" type="string" value="#0b1220"/>
+  <property name="color-selection-background" type="string" value="#2fd9e6"/>
+  <property name="color-bold-use-default" type="bool" value="true"/>
+  <property name="color-bold-is-bright" type="bool" value="false"/>
+  <property name="tab-activity-color" type="string" value="#ff4f6d"/>
+  <!-- black, red, green, yellow, blue, magenta, cyan, white, then the bright set -->
+  <property name="color-palette" type="string" value="#18202f;#ff4f6d;#4be3a4;#ffc145;#58a6ff;#c58bff;#2fd9e6;#c5d1e6;#46557a;#ff7a90;#7df0c0;#ffd77a;#8cc4ff;#dab2ff;#7beaf2;#f3f7ff"/>
+
+  <!-- A light see-through effect: one translucent window costs very little,
+       even on the Pi 4. Set background-mode to TERMINAL_BACKGROUND_SOLID to turn it off. -->
+  <property name="background-mode" type="string" value="TERMINAL_BACKGROUND_TRANSPARENT"/>
+  <property name="background-darkness" type="double" value="0.90"/>
+
+  <property name="title-initial" type="string" value="Nekos Pi OS Terminal"/>
+  <property name="misc-default-geometry" type="string" value="112x30"/>
+  <property name="misc-cursor-shape" type="string" value="TERMINAL_CURSOR_SHAPE_IBEAM"/>
+  <property name="misc-cursor-blinks" type="bool" value="true"/>
+  <property name="misc-bell" type="bool" value="false"/>
+  <!-- Sleek window: no menu bar (right-click > Show Menubar brings it back)
+       and a scrollbar that only appears while scrolling. -->
+  <property name="misc-menubar-default" type="bool" value="false"/>
+  <property name="overlay-scrolling" type="bool" value="true"/>
+  <property name="misc-toolbar-default" type="bool" value="false"/>
+  <property name="misc-borders-default" type="bool" value="true"/>
+  <property name="misc-confirm-close" type="bool" value="true"/>
+  <property name="misc-show-unsafe-paste-dialog" type="bool" value="true"/>
+  <property name="scrolling-lines" type="uint" value="10000"/>
+  <property name="scrolling-on-output" type="bool" value="false"/>
+  <property name="scrolling-on-keystroke" type="bool" value="true"/>
+</channel>

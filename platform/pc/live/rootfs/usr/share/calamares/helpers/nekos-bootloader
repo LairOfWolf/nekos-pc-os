@@ -1,0 +1,54 @@
+#!/bin/bash
+# Installer step (runs in the live system, as root, from Calamares):
+# put the boot loader packages that suit this PC onto the newly copied system.
+#
+# The packages come from the installer image itself (the "sources-media" step
+# before this one made it an apt source inside the new system), so this works
+# without a network connection and always installs the versions the image was
+# tested with. Later updates come from Debian as usual.
+#
+# Calamares' own "bootloader" step, which follows, writes the boot loader to
+# the disk.
+set -u
+
+CHROOT=$(mount | grep proc | grep calamares | awk '{print $3}' | sed -e "s#/proc##g" | head -1)
+if [ -z "$CHROOT" ] || [ ! -d "$CHROOT/etc/apt" ]; then
+    echo "nekos-bootloader: the new system is not mounted" >&2
+    exit 1
+fi
+
+MEDIA_LIST=/etc/apt/sources.list.d/debian-live-media.list
+if [ ! -f "$CHROOT$MEDIA_LIST" ]; then
+    echo "nekos-bootloader: the installer image is not set up as a package source" >&2
+    exit 1
+fi
+
+# Encrypted system: the start-up image holds the unlock key, so only root may read it.
+if [ "$(mount | grep "$CHROOT " | cut -c -16)" = "/dev/mapper/luks" ]; then
+    echo "UMASK=0077" > "$CHROOT/etc/initramfs-tools/conf.d/initramfs-permissions"
+fi
+
+if [ -d /sys/firmware/efi/efivars ]; then
+    if [ "$(cat /sys/firmware/efi/fw_platform_size 2>/dev/null)" = 32 ]; then
+        echo "UEFI (32-bit firmware): installing grub-efi-ia32"
+        PKGS="grub-efi-ia32"
+    else
+        echo "UEFI: installing grub-efi-amd64 with Secure Boot support"
+        PKGS="grub-efi-amd64 grub-efi-amd64-signed shim-signed"
+    fi
+else
+    echo "BIOS: installing grub-pc"
+    PKGS="grub-pc"
+fi
+
+# Use the installer image as the only package source for this step.
+APT_MEDIA="-o Dir::Etc::sourcelist=$MEDIA_LIST -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0"
+export DEBIAN_FRONTEND=noninteractive
+# shellcheck disable=SC2086
+chroot "$CHROOT" apt-get $APT_MEDIA -q update || true
+# shellcheck disable=SC2086
+chroot "$CHROOT" apt-get $APT_MEDIA -q -y --no-install-recommends install $PKGS || {
+    echo "nekos-bootloader: could not install $PKGS" >&2
+    exit 1
+}
+exit 0

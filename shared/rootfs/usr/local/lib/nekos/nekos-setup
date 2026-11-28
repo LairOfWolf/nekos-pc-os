@@ -1,0 +1,547 @@
+#!/usr/bin/env python3
+"""Nekos Pi OS first-start setup.
+
+Runs once, as root, before the sign-in screen (see nekos-firstboot.service).
+It lets the owner pick a keyboard layout, create their administrator account
+and choose whether to sign in automatically.
+
+    nekos-setup            apply the choices (must be root)
+    nekos-setup --dry-run  show the window and validate, but change nothing
+"""
+import os
+import re
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
+
+DRY_RUN = "--dry-run" in sys.argv
+STATE_DIR = "/var/lib/nekos"
+PENDING = os.path.join(STATE_DIR, "firstboot-pending")
+WALLPAPER = "/usr/share/backgrounds/nekos/nekos-wallpaper.png"
+FOX = "/usr/share/icons/hicolor/scalable/apps/nekos-fox.svg"
+XKB_LIST = "/usr/share/X11/xkb/rules/base.lst"
+
+# Groups a desktop administrator normally belongs to. Only the ones that exist
+# on this system are used, so the same list serves the PC preview and the Pi.
+ADMIN_GROUPS = [
+    "sudo", "adm", "audio", "video", "plugdev", "netdev", "bluetooth", "lpadmin",
+    "scanner", "cdrom", "dip", "users", "input", "render", "dialout",
+    "gpio", "i2c", "spi", "vboxsf",
+]
+
+USERNAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,30}$")
+
+# Night-sky glass panel in the default wallpaper's colours: deep navy,
+# crimson, violet and moon cyan. Class names are prefixed "nk-" so the desktop
+# theme's own classes can never restyle this screen by accident.
+CSS = b"""
+window.setup { background-color: #070b14; }
+
+.nk-panel {
+    background-color: rgba(8, 13, 24, 0.90);
+    border: 1px solid rgba(110, 160, 255, 0.30);
+    border-radius: 16px;
+}
+.nk-side {
+    background-image: linear-gradient(165deg,
+        rgba(214, 40, 72, 0.66) 0%, rgba(86, 54, 168, 0.46) 50%, rgba(20, 150, 175, 0.42) 100%);
+    border-radius: 15px 0 0 15px;
+    border-right: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 34px 26px 26px 26px;
+}
+.nk-brand { font-size: 21pt; font-weight: 800; color: #ffffff; letter-spacing: 3px; }
+.nk-version { color: #9af1f7; font-size: 10pt; }
+.nk-tag { color: rgba(255, 255, 255, 0.86); }
+.nk-step { color: rgba(255, 255, 255, 0.92); font-size: 11pt; }
+.nk-step-num {
+    background-color: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 13px;
+    min-width: 24px;
+    min-height: 24px;
+    color: #ffffff;
+    font-weight: bold;
+}
+.nk-region { color: rgba(255, 255, 255, 0.66); font-size: 9pt; }
+
+.nk-form { padding: 28px 34px 26px 34px; }
+.nk-heading { font-size: 17pt; font-weight: bold; color: #f3f7ff; }
+.nk-sub { color: #9fb2d4; }
+.nk-section { color: #ff6b85; font-weight: bold; font-size: 9pt; letter-spacing: 2px; margin-top: 10px; }
+.nk-label { color: #c5d1e6; }
+.nk-hint { color: #7186ab; font-size: 9pt; }
+.nk-problem { color: #ff7a90; font-weight: bold; }
+
+.nk-panel entry {
+    background-color: rgba(16, 26, 44, 0.96);
+    background-image: none;
+    color: #eef4ff;
+    caret-color: #2fd9e6;
+    border: 1px solid #2c4169;
+    border-radius: 6px;
+    box-shadow: none;
+    min-height: 32px;
+    padding: 2px 10px;
+}
+.nk-panel entry:focus {
+    border-color: #2fd9e6;
+    box-shadow: 0 0 0 1px rgba(47, 217, 230, 0.55);
+}
+.nk-panel entry selection { background-color: #2fd9e6; color: #0b1220; }
+.nk-panel combobox button {
+    background-color: rgba(16, 26, 44, 0.96);
+    background-image: none;
+    color: #eef4ff;
+    border: 1px solid #2c4169;
+    border-radius: 6px;
+    box-shadow: none;
+    text-shadow: none;
+    min-height: 32px;
+    padding: 2px 10px;
+}
+.nk-panel combobox button:focus { border-color: #2fd9e6; }
+.nk-panel combobox button label, .nk-panel combobox button arrow { color: #eef4ff; }
+.nk-panel checkbutton, .nk-panel checkbutton label { color: #c5d1e6; text-shadow: none; }
+.nk-panel checkbutton:focus label { color: #7beaf2; }
+
+.nk-panel button.nk-primary {
+    background-image: linear-gradient(to bottom, #ff5c79, #d32649);
+    border: 1px solid #ff8aa0;
+    border-radius: 8px;
+    box-shadow: 0 3px 12px rgba(214, 40, 72, 0.40);
+    padding: 9px 26px;
+    text-shadow: 0 1px rgba(0, 0, 0, 0.4);
+}
+.nk-panel button.nk-primary label { color: #ffffff; font-weight: bold; }
+.nk-panel button.nk-primary:hover { background-image: linear-gradient(to bottom, #ff7890, #e2345a); }
+.nk-panel button.nk-primary:focus { border-color: #ffffff; }
+.nk-panel button.nk-primary:disabled {
+    background-image: none;
+    background-color: rgba(52, 66, 96, 0.75);
+    border-color: #3a4c70;
+    box-shadow: none;
+}
+.nk-panel button.nk-primary:disabled label { color: #8394b3; }
+"""
+
+
+def read_release():
+    info = {"NEKOS_NAME": "Nekos Pi OS", "NEKOS_VERSION": ""}
+    try:
+        with open("/etc/nekos-release", encoding="utf-8") as fh:
+            for line in fh:
+                if "=" in line:
+                    key, value = line.strip().split("=", 1)
+                    info[key] = value.strip('"')
+    except OSError:
+        pass
+    return info
+
+
+def load_layouts():
+    """Return [(code, description)] from the X keyboard rules, sorted by name."""
+    layouts = []
+    try:
+        with open(XKB_LIST, encoding="utf-8") as fh:
+            section = None
+            for line in fh:
+                if line.startswith("!"):
+                    section = line[1:].strip()
+                    continue
+                if section == "layout" and line.strip():
+                    code, desc = line.strip().split(None, 1)
+                    if code != "custom":
+                        layouts.append((code, desc))
+    except OSError:
+        pass
+    if not layouts:
+        layouts = [("us", "English (US)"), ("au", "English (Australian)"), ("gb", "English (UK)")]
+    layouts.sort(key=lambda item: item[1].lower())
+    return layouts
+
+
+def existing_groups():
+    names = set()
+    with open("/etc/group", encoding="utf-8") as fh:
+        for line in fh:
+            names.add(line.split(":", 1)[0])
+    return names
+
+
+def existing_users():
+    names = set()
+    with open("/etc/passwd", encoding="utf-8") as fh:
+        for line in fh:
+            names.add(line.split(":", 1)[0])
+    return names
+
+
+def run(cmd, **kwargs):
+    """Run a command, raising RuntimeError with its output if it fails."""
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, **kwargs)
+    if result.returncode != 0:
+        raise RuntimeError(f"{' '.join(cmd[:2])} failed: {result.stdout.strip()}")
+    return result.stdout
+
+
+def set_live_layout(code):
+    subprocess.run(["setxkbmap", "-layout", code], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def save_keyboard(code):
+    """Persist the layout for the console, the sign-in screen and every session."""
+    path = "/etc/default/keyboard"
+    lines = []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        pass
+    wanted = {"XKBMODEL": "pc105", "XKBLAYOUT": code, "XKBVARIANT": "", "XKBOPTIONS": "", "BACKSPACE": "guess"}
+    seen = set()
+    out = []
+    for line in lines:
+        key = line.split("=", 1)[0].strip()
+        if key in ("XKBLAYOUT", "XKBVARIANT"):
+            out.append(f'{key}="{wanted[key]}"')
+            seen.add(key)
+        else:
+            out.append(line)
+            if key in wanted:
+                seen.add(key)
+    for key, value in wanted.items():
+        if key not in seen:
+            out.append(f'{key}="{value}"')
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(out) + "\n")
+    subprocess.run(["setupcon", "--save-only", "-k"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["udevadm", "trigger", "--subsystem-match=input", "--action=change"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def create_account(username, fullname, password, autologin, layout):
+    if DRY_RUN:
+        print(f"dry-run: would create {username!r} ({fullname!r}), layout={layout}, autologin={autologin}")
+        return
+    groups = [g for g in ADMIN_GROUPS if g in existing_groups()]
+    cmd = ["useradd", "--create-home", "--shell", "/bin/bash", "--groups", ",".join(groups)]
+    if fullname:
+        cmd += ["--comment", fullname.replace(":", " ").replace(",", " ")]
+    cmd.append(username)
+    run(cmd)
+    try:
+        run(["chpasswd"], input=f"{username}:{password}\n")
+    except Exception:
+        subprocess.run(["userdel", "--remove", username])
+        raise
+    save_keyboard(layout)
+    if autologin:
+        run(["/usr/local/bin/nekos-autologin", "on", username])
+    else:
+        subprocess.run(["/usr/local/bin/nekos-autologin", "off"], stdout=subprocess.DEVNULL)
+    # The accounts service may have listed users before this one existed; make it
+    # look again so the sign-in screen offers the new account straight away.
+    subprocess.run(["systemctl", "try-restart", "accounts-daemon.service"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        os.remove(PENDING)
+    except FileNotFoundError:
+        pass
+
+
+class Setup(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Nekos Pi OS setup")
+        self.release = read_release()
+        self.get_style_context().add_class("setup")
+        self.set_decorated(False)
+        self.username_edited = False
+
+        monitor = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
+        geo = monitor.get_geometry()
+        self.set_default_size(geo.width, geo.height)
+        self.move(geo.x, geo.y)
+
+        overlay = Gtk.Overlay()
+        self.add(overlay)
+        overlay.add(self.build_background(geo.width, geo.height))
+
+        # The panel sits left of centre so the wallpaper's artwork stays visible.
+        panel = self.build_panel()
+        if geo.height < 700:
+            # Small screens: let the panel scroll instead of running off the bottom.
+            scroller = Gtk.ScrolledWindow()
+            scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroller.set_size_request(900, geo.height - 24)
+            scroller.add(panel)
+            panel = scroller
+        panel.set_halign(Gtk.Align.START)
+        panel.set_margin_start(max(16, int(geo.width * 0.05)))
+        panel.set_valign(Gtk.Align.CENTER)
+        overlay.add_overlay(panel)
+
+        self.connect("destroy", Gtk.main_quit)
+        self.connect("key-press-event", self.on_key)
+        self.validate()
+
+    # -- layout ------------------------------------------------------------
+    def build_background(self, width, height):
+        try:
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file(WALLPAPER)
+            scale = max(width / pixbuf.get_width(), height / pixbuf.get_height())
+            scaled = pixbuf.scale_simple(max(1, int(pixbuf.get_width() * scale)),
+                                         max(1, int(pixbuf.get_height() * scale)),
+                                         GdkPixbuf.InterpType.BILINEAR)
+            x = max(0, (scaled.get_width() - width) // 2)
+            y = max(0, (scaled.get_height() - height) // 2)
+            cropped = scaled.new_subpixbuf(x, y, min(width, scaled.get_width()), min(height, scaled.get_height()))
+            return Gtk.Image.new_from_pixbuf(cropped)
+        except GLib.Error:
+            return Gtk.Box()
+
+    def build_panel(self):
+        panel = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        panel.get_style_context().add_class("nk-panel")
+        panel.pack_start(self.build_side(), False, False, 0)
+        panel.pack_start(self.build_form(), True, True, 0)
+        return panel
+
+    def build_side(self):
+        """Branding column: fox, name, version and what the three steps are."""
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        side.get_style_context().add_class("nk-side")
+        side.set_size_request(268, -1)
+
+        try:
+            fox = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(FOX, 92, 92))
+            fox.set_halign(Gtk.Align.START)
+            side.pack_start(fox, False, False, 0)
+        except GLib.Error:
+            pass
+
+        def text(value, css, top=0):
+            label = Gtk.Label(label=value, xalign=0, wrap=True, max_width_chars=22)
+            label.get_style_context().add_class(css)
+            label.set_margin_top(top)
+            side.pack_start(label, False, False, 0)
+
+        text(self.release["NEKOS_NAME"].upper(), "nk-brand", 12)
+        version = self.release.get("NEKOS_VERSION", "")
+        revision = self.release.get("NEKOS_REVISION", "")
+        text("Version " + version + (f"  ▪  {revision}" if revision else ""), "nk-version")
+        text("First-start setup. Three quick steps and the desktop is yours.", "nk-tag", 14)
+
+        steps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        steps.set_margin_top(18)
+        for number, title in ((1, "Keyboard"), (2, "Your account"), (3, "Signing in")):
+            row = Gtk.Box(spacing=10)
+            num = Gtk.Label(label=str(number))
+            num.get_style_context().add_class("nk-step-num")
+            row.pack_start(num, False, False, 0)
+            name = Gtk.Label(label=title, xalign=0)
+            name.get_style_context().add_class("nk-step")
+            row.pack_start(name, False, False, 0)
+            steps.pack_start(row, False, False, 0)
+        side.pack_start(steps, False, False, 0)
+
+        region = Gtk.Label(label="English (Australia)\nBrisbane time", xalign=0)
+        region.get_style_context().add_class("nk-region")
+        side.pack_end(region, False, False, 0)
+        return side
+
+    def build_form(self):
+        form = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        form.get_style_context().add_class("nk-form")
+        form.set_size_request(560, -1)
+
+        heading = Gtk.Label(label="Let's set up your computer", xalign=0)
+        heading.get_style_context().add_class("nk-heading")
+        form.pack_start(heading, False, False, 0)
+        intro = Gtk.Label(xalign=0, wrap=True, max_width_chars=62, label=(
+            "Create your administrator account. You will use this name and password "
+            "to sign in and whenever a command starts with sudo."))
+        intro.get_style_context().add_class("nk-sub")
+        form.pack_start(intro, False, False, 0)
+
+        grid = Gtk.Grid(column_spacing=14, row_spacing=7)
+        form.pack_start(grid, False, False, 0)
+        row = 0
+
+        def section(text):
+            nonlocal row
+            label = Gtk.Label(label=text.upper(), xalign=0)
+            label.get_style_context().add_class("nk-section")
+            grid.attach(label, 0, row, 2, 1)
+            row += 1
+
+        def field(text, widget):
+            nonlocal row
+            label = Gtk.Label(label=text, xalign=1)
+            label.get_style_context().add_class("nk-label")
+            grid.attach(label, 0, row, 1, 1)
+            widget.set_hexpand(True)
+            grid.attach(widget, 1, row, 1, 1)
+            row += 1
+
+        def hint(text, columns=1):
+            nonlocal row
+            label = Gtk.Label(label=text, xalign=0, wrap=True, max_width_chars=58)
+            label.get_style_context().add_class("nk-hint")
+            grid.attach(label, 2 - columns, row, columns, 1)
+            row += 1
+
+        section("1  Keyboard")
+        self.layouts = load_layouts()
+        self.layout_combo = Gtk.ComboBoxText()
+        for code, desc in self.layouts:
+            self.layout_combo.append(code, desc)
+        self.layout_combo.set_active_id("us")
+        self.layout_combo.set_wrap_width(1)
+        self.layout_combo.connect("changed", self.on_layout_changed)
+        field("Layout", self.layout_combo)
+        self.test_entry = Gtk.Entry(placeholder_text="Type here to check symbols such as @ # \" |")
+        field("Test", self.test_entry)
+        hint("Most keyboards sold in Australia use English (US).")
+
+        section("2  Your account")
+        self.fullname = Gtk.Entry(placeholder_text="Optional, for example Alex Taylor")
+        self.fullname.connect("changed", self.on_fullname_changed)
+        field("Your name", self.fullname)
+        self.username = Gtk.Entry(max_length=31)
+        self.username.connect("changed", self.on_username_changed)
+        field("Username", self.username)
+        hint("Lower-case letters, digits, - and _; must start with a letter.")
+        self.password = Gtk.Entry(visibility=False, input_purpose=Gtk.InputPurpose.PASSWORD)
+        self.password.connect("changed", lambda *_: self.validate())
+        field("Password", self.password)
+        self.confirm = Gtk.Entry(visibility=False, input_purpose=Gtk.InputPurpose.PASSWORD)
+        self.confirm.connect("changed", lambda *_: self.validate())
+        self.confirm.connect("activate", self.on_apply)
+        field("Confirm", self.confirm)
+        self.show_pw = Gtk.CheckButton(label="Show password")
+        self.show_pw.connect("toggled", self.on_show_pw)
+        grid.attach(self.show_pw, 1, row, 1, 1)
+        row += 1
+
+        section("3  Signing in")
+        self.autologin = Gtk.CheckButton(label="Sign in automatically when the computer starts")
+        self.autologin.set_active(False)
+        grid.attach(self.autologin, 0, row, 2, 1)
+        row += 1
+        hint("Leave this off to be asked for your password at start. sudo always asks for your "
+             "password either way. You can change this later in Nekos Pi Settings.", columns=2)
+
+        footer = Gtk.Box(spacing=12)
+        footer.set_margin_top(8)
+        self.error = Gtk.Label(xalign=0, wrap=True, max_width_chars=40)
+        self.error.get_style_context().add_class("nk-problem")
+        footer.pack_start(self.error, True, True, 0)
+        self.apply_button = Gtk.Button(label="Create account")
+        self.apply_button.get_style_context().add_class("nk-primary")
+        self.apply_button.connect("clicked", self.on_apply)
+        footer.pack_end(self.apply_button, False, False, 0)
+        form.pack_start(footer, False, False, 0)
+        return form
+
+    # -- behaviour ---------------------------------------------------------
+    def on_key(self, _widget, event):
+        # Keep the wizard on screen: there is nothing behind it to fall back to.
+        return event.keyval == Gdk.KEY_Escape
+
+    def on_layout_changed(self, combo):
+        code = combo.get_active_id()
+        if code:
+            set_live_layout(code)
+            self.test_entry.set_text("")
+
+    def on_fullname_changed(self, entry):
+        if not self.username_edited:
+            first = re.sub(r"[^a-z0-9]", "", entry.get_text().strip().split(" ")[0].lower())
+            first = re.sub(r"^[0-9]+", "", first)[:31]
+            self.username.handler_block_by_func(self.on_username_changed)
+            self.username.set_text(first)
+            self.username.handler_unblock_by_func(self.on_username_changed)
+        self.validate()
+
+    def on_username_changed(self, _entry):
+        self.username_edited = True
+        self.validate()
+
+    def on_show_pw(self, button):
+        self.password.set_visibility(button.get_active())
+        self.confirm.set_visibility(button.get_active())
+
+    def problem(self):
+        """Return (message, show_now) describing the first problem, or None."""
+        user = self.username.get_text()
+        pw = self.password.get_text()
+        if not user:
+            return ("", False)
+        if not USERNAME_RE.match(user):
+            return ("The username must start with a lower-case letter and use only "
+                    "lower-case letters, digits, - and _.", True)
+        if user in existing_users():
+            return (f'The name "{user}" is already used by the system. Choose another.', True)
+        if not pw:
+            return ("", False)
+        if len(pw) < 6:
+            return ("Use a password of at least 6 characters.", bool(self.confirm.get_text()))
+        if not self.confirm.get_text():
+            return ("", False)
+        if pw != self.confirm.get_text():
+            return ("The two passwords do not match.", True)
+        return None
+
+    def validate(self):
+        issue = self.problem()
+        self.apply_button.set_sensitive(issue is None)
+        self.error.set_text(issue[0] if issue and issue[1] else "")
+        return issue is None
+
+    def on_apply(self, *_):
+        if not self.validate():
+            return
+        self.apply_button.set_sensitive(False)
+        self.apply_button.set_label("Setting up...")
+        GLib.idle_add(self.apply)
+
+    def apply(self):
+        try:
+            create_account(
+                username=self.username.get_text(),
+                fullname=self.fullname.get_text().strip(),
+                password=self.password.get_text(),
+                autologin=self.autologin.get_active(),
+                layout=self.layout_combo.get_active_id() or "us",
+            )
+        except Exception as exc:  # show the reason instead of leaving a blank screen
+            self.error.set_text(str(exc))
+            self.apply_button.set_label("Create account")
+            self.apply_button.set_sensitive(True)
+            return False
+        Gtk.main_quit()
+        return False
+
+
+def main():
+    if not DRY_RUN and os.geteuid() != 0:
+        sys.exit("nekos-setup must run as root (or use --dry-run to look at it).")
+    provider = Gtk.CssProvider()
+    provider.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    settings = Gtk.Settings.get_default()
+    settings.set_property("gtk-font-name", "Noto Sans 10")
+    win = Setup()
+    win.show_all()
+    win.fullname.grab_focus()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

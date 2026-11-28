@@ -1,0 +1,62 @@
+#!/bin/sh
+# Install a downloaded .deb package with apt, in a terminal window.
+# This is what opens when you double-click a .deb file. It is plain
+# "sudo apt install ./file.deb" with a summary first; there is no app store.
+file=$1
+if [ -z "$file" ] || [ ! -f "$file" ]; then
+    echo "Usage: nekos-deb-install <package.deb>" >&2
+    exit 2
+fi
+file=$(readlink -f "$file")
+
+# Started from the file manager: reopen inside a terminal.
+if [ ! -t 0 ] || [ ! -t 1 ]; then
+    exec nekos-terminal --title "Install package" -x "$0" "$file"
+fi
+
+pause() { printf '\nPress Enter to close this window.'; read -r _; }
+
+name=$(dpkg-deb -f "$file" Package 2>/dev/null)
+if [ -z "$name" ]; then
+    echo "This file is not a valid .deb package:"
+    echo "  $file"
+    pause
+    exit 1
+fi
+version=$(dpkg-deb -f "$file" Version)
+arch=$(dpkg-deb -f "$file" Architecture)
+maker=$(dpkg-deb -f "$file" Maintainer)
+about=$(dpkg-deb -f "$file" Description | head -1)
+mine=$(dpkg --print-architecture)
+
+printf '\n  Package   %s %s\n  For       %s\n  From      %s\n  About     %s\n  File      %s\n\n' \
+    "$name" "$version" "$arch" "$maker" "$about" "$file"
+
+if [ "$arch" != all ] && [ "$arch" != "$mine" ]; then
+    echo "This package is built for \"$arch\" computers, but this one is \"$mine\"."
+    echo "It cannot be installed here. Look for a download marked $mine"
+    [ "$mine" = arm64 ] && echo "(often called ARM64 or aarch64, the kind the Raspberry Pi uses)."
+    pause
+    exit 1
+fi
+
+echo "A package can change anything on this computer. Only install packages"
+echo "from a source you trust."
+printf '\nInstall it with apt? [y/N] '
+read -r answer
+case $answer in
+    y|Y|yes|YES) ;;
+    *) echo "Nothing was installed."; pause; exit 0 ;;
+esac
+
+echo
+echo "+ sudo apt install $file"
+if sudo apt install "$file"; then
+    echo
+    echo "Installed. If it is a desktop app, it is now in the app menu."
+    echo "Remove it later with: sudo apt remove $name"
+else
+    echo
+    echo "apt reported a problem; nothing above this line was hidden."
+fi
+pause

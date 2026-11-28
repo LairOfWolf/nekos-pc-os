@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=ChatGPT
+GenericName=AI Assistant
+Comment=Open https://chatgpt.com/ in Chromium
+Exec=nekos-chatgpt
+Icon=nekos-chatgpt
+Terminal=false
+Categories=Network;
+Keywords=chatgpt;chat;ai;assistant;openai;
+StartupNotify=true
+StartupWMClass=chatgpt.com

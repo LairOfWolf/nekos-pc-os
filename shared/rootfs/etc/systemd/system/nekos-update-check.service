@@ -1,0 +1,14 @@
+[Unit]
+Description=Nekos Pi OS: check for updates (changes nothing)
+Documentation=file:///usr/local/bin/update
+After=network-online.target
+
+# Started on demand by the "Check for updates" button in Nekos Pi Settings.
+# It only refreshes the package lists and looks at the update repository, then
+# writes what it found to /var/lib/nekos/update-status. It installs nothing,
+# and it never runs on its own: there is no timer.
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/update --check --status-file /var/lib/nekos/update-status
+SuccessExitStatus=1
+TimeoutStartSec=300

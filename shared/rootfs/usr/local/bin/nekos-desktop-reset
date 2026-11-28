@@ -1,0 +1,28 @@
+#!/bin/sh
+# Restore the Nekos Pi OS default taskbar, window, desktop and terminal settings
+# for your account. Your files, browser data and installed apps are untouched.
+#   nekos-desktop-reset          ask first
+#   nekos-desktop-reset --yes    do not ask
+if [ -z "${DISPLAY:-}" ]; then
+    echo "Run this from a terminal inside the desktop session." >&2
+    exit 1
+fi
+
+if [ "${1:-}" != --yes ]; then
+    printf 'Reset the taskbar, desktop, window and terminal settings to Nekos Pi OS defaults? [y/N] '
+    read -r answer
+    case $answer in y|Y|yes|YES) ;; *) echo "Nothing changed."; exit 0 ;; esac
+fi
+
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+xfce4-panel --quit >/dev/null 2>&1
+for channel in xfce4-panel xfwm4 xsettings xfce4-desktop xfce4-terminal xfce4-keyboard-shortcuts thunar; do
+    xfconf-query -c "$channel" -p / -rR >/dev/null 2>&1
+done
+rm -rf "$cfg/xfce4/panel"
+rm -f "$cfg/nekos/wallpaper-set"
+
+nekos-session-init
+(xfce4-panel >/dev/null 2>&1 &)
+echo "Defaults restored. Sign out and back in if anything still looks out of place."

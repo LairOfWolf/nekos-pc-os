@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Nekos Pi OS Terminal
+GenericName=Terminal
+Comment=Command line with the Nekos Pi OS profile
+Exec=nekos-terminal
+Icon=nekos-terminal
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=terminal;shell;bash;command;prompt;console;apt;sudo;
+StartupNotify=true
+StartupWMClass=xfce4-terminal

@@ -1,0 +1,11 @@
+#!/bin/sh
+# live-build hook, run in the folder that becomes the disc: give the start
+# menu entries plain names instead of "Live system (amd64)".
+set -e
+cfg=boot/grub/grub.cfg
+[ -f "$cfg" ] || { echo "No $cfg on the disc" >&2; exit 1; }
+sed -i \
+    -e 's|menuentry "Live system (amd64)"|menuentry "Nekos Pi OS: try it or install it"|' \
+    -e 's|menuentry "Live system (amd64 fail-safe mode)"|menuentry "Nekos Pi OS in safe graphics mode (if the screen stays black)"|' \
+    "$cfg"
+grep -q 'menuentry "Nekos Pi OS: try it or install it"' "$cfg" || { echo "Start menu entry was not renamed" >&2; exit 1; }

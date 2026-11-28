@@ -1,0 +1,140 @@
+# PC version checklist
+
+Work through this on a PC started from the USB stick, and again after
+installing (see [PC-INSTALL.md](PC-INSTALL.md)), or in a test VM
+(`platform\pc\test-vm.ps1`). Tick what works and note anything you want
+changed.
+
+## 1. From the USB stick, and installing
+
+- [ ] The start menu shows the fox and "Nekos Pi OS", and starts by itself
+      after ten seconds.
+- [ ] The desktop appears without asking for a password, with
+      **Install Nekos Pi OS** on it.
+- [ ] On a real PC: the screen is at its full resolution, sound plays, the
+      touchpad works, and the network icon lists your Wi-Fi.
+- [ ] The installer runs through: language, location, keyboard, disk, your
+      account, summary, and a last question before it writes anything.
+- [ ] After the restart the PC starts from its own drive into the sign-in
+      screen (or the desktop, if you chose automatic sign-in), with the
+      account you made.
+- [ ] On a PC that kept Windows: the start menu lists Windows as well.
+
+## 2. Desktop
+
+- [ ] Bottom taskbar: fox menu button, Chromium, ChatGPT, Files and Terminal
+      icons, then open-window buttons, tray (network, Bluetooth, volume), clock,
+      Show Desktop at the far right.
+- [ ] The app menu's Favourites list shows **Nekos Pi Settings**.
+- [ ] The fox button (or the Windows key) opens the app menu; typing searches.
+- [ ] Alt+Tab switches windows; minimise, maximise and close are at the top
+      right of each window; Super+D or the Show Desktop button hides everything.
+- [ ] Dragging a window to the left or right screen edge snaps it to half.
+
+## 3. ChatGPT
+
+- [ ] Click the ChatGPT taskbar icon. https://chatgpt.com/ opens in its own window.
+- [ ] Sign in with your own account. Close the window, reopen it: still signed in.
+- [ ] ChatGPT does **not** open by itself at sign-in (it is off by default).
+      Optional: turn it on in **Nekos Pi Settings**, sign out and in, then
+      turn it off again.
+
+## 4. Files
+
+- [ ] Open Files. Home, Desktop, Documents, Downloads are in the side pane.
+- [ ] Plug in a USB stick. It appears in the side pane and on the desktop.
+
+## 5. Change the wallpaper
+
+- [ ] Right-click the desktop > Desktop Settings. Pick another picture
+      (the drawn fox wallpaper is in `/usr/share/backgrounds/nekos`).
+- [ ] Switch back to the one you prefer.
+
+## 6. Install and launch an app with apt
+
+Open the terminal (taskbar icon or Ctrl+Alt+T):
+
+```bash
+apt search mines
+sudo apt update
+sudo apt install gnome-mines
+```
+
+- [ ] `sudo` asks for your password.
+- [ ] After it finishes, open the app menu and type "mines". **Mines** is
+      listed (under Games) and starts.
+- [ ] `sudo apt remove gnome-mines` removes it and it leaves the menu.
+- [ ] `sudo apt upgrade` runs (it may report nothing to do).
+
+## 7. Terminal
+
+- [ ] The banner shows "NEKOS PI OS" in gradient block letters with the version.
+- [ ] The prompt is two lines of coloured blocks: `you@your-pc-name`, then the
+      current folder.
+- [ ] `false` then Enter: the next prompt has a crimson block with the exit code 1.
+- [ ] `git init /tmp/demo && cd /tmp/demo`: a violet block shows `master` or `main`.
+- [ ] `sudo -i`: the root block is crimson and the prompt ends in a red `#`.
+      `exit` to leave.
+- [ ] `nekos-header off`, open a new terminal: no banner. `nekos-header on` restores it.
+- [ ] Right-click in the terminal > Show Menubar brings the menu bar back if you want it.
+- [ ] Up-arrow recalls earlier commands; Tab completes commands and paths;
+      a very long command wraps onto the next line and edits correctly.
+
+## 7b. Apps from outside apt (nothing is pre-installed)
+
+- [ ] Download any `.deb` built for this computer, double-click it in Files:
+      a terminal shows what it is and asks before running `sudo apt install`.
+- [ ] Double-click an `.AppImage`: it asks once, then starts.
+- [ ] `flatpak install flathub org.gnome.Mines` installs from Flathub, and
+      Mines appears in the app menu. `flatpak uninstall org.gnome.Mines`
+      removes it.
+
+These need the Intel/AMD (amd64, x86-64) download of an app; files built for
+ARM computers are refused with an explanation.
+
+## 7c. Updates
+
+See [UPDATES.md](UPDATES.md). No account or token is needed.
+
+- [ ] `sudo nekos-update --check` shows the installed and available revision.
+- [ ] `update --check` in the terminal lists system, Flatpak and Nekos Pi OS
+      updates in one go, and `update` installs them.
+- [ ] Nekos Pi Settings > Updates > **Check for updates** shows a result
+      without asking for a password.
+- [ ] **Install updates** opens a window, asks for your password and runs.
+- [ ] **Install from USB or file...** installs a `nekos-update.tar.gz` made
+      with `tools\make-update.ps1`.
+
+## 7d. Task Manager
+
+- [ ] **Ctrl+Shift+Esc** opens **Task Manager** (also in the app menu).
+- [ ] **Processes**: open apps are listed under *Apps*; the arrow beside an app
+      shows its processes. CPU and Memory columns change every two seconds and
+      busier rows are tinted warmer.
+- [ ] Click the **CPU** or **Memory** heading: the list sorts by it.
+- [ ] Type in **Search by name**: the list narrows; Esc clears it.
+- [ ] Open the Calculator, select it in Task Manager, press **End task**: it closes.
+- [ ] **Performance**: the CPU graph moves; clicking Memory, Disk and Network
+      shows their graphs, and **Temperature** where the PC reports one.
+- [ ] **Startup apps** lists what starts at sign-in, each with a switch.
+
+## 8. Do changes survive a restart?
+
+- [ ] Restart from the app menu (power button at the bottom) > Restart.
+- [ ] After signing in again: your wallpaper choice, the app you installed,
+      your Chromium sign-in and any files you saved are still there.
+
+## 9. Everyday apps
+
+- [ ] Chromium plays a video with sound (check the taskbar volume icon).
+- [ ] LibreOffice Writer and Calc open and save a document in Documents.
+- [ ] A PDF opens in the document viewer; a video file opens in VLC.
+- [ ] Settings (app menu) shows Display, Keyboard, Network (Advanced Network
+      Configuration), Bluetooth Manager and audio (PulseAudio Volume Control).
+
+## What a test VM cannot tell you
+
+A VM uses virtual graphics, sound and network. Whether a particular PC's
+Wi-Fi, Bluetooth, graphics card, sound, touchpad, sleep and battery
+reporting work can only be checked on that PC, most easily from the USB
+stick before installing.

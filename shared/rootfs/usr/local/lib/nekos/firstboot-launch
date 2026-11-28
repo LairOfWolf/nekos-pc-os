@@ -1,0 +1,28 @@
+#!/bin/sh
+# Started by nekos-firstboot.service before the sign-in screen.
+# Shows the setup wizard on a bare X server when no regular user exists yet.
+STATE=/var/lib/nekos
+[ -e "$STATE/firstboot-pending" ] || exit 0
+
+# An account already exists (for example one set in Raspberry Pi Imager's
+# customisation step): nothing to ask, go straight to the sign-in screen.
+if awk -F: '$3 >= 1000 && $3 < 60000 { found = 1 } END { exit !found }' /etc/passwd; then
+    rm -f "$STATE/firstboot-pending"
+    exit 0
+fi
+
+export HOME=/run/nekos-setup
+export XDG_RUNTIME_DIR=/run/nekos-setup/runtime
+export XDG_CACHE_HOME=/run/nekos-setup/cache
+export NO_AT_BRIDGE=1
+export GTK_THEME=Nekos
+mkdir -p -m 700 "$HOME" "$XDG_RUNTIME_DIR" "$XDG_CACHE_HOME"
+cd "$HOME" || exit 1
+
+xinit /usr/local/lib/nekos/firstboot-session -- /usr/bin/X :0 vt7 -nolisten tcp -noreset
+status=$?
+rm -rf /run/nekos-setup
+
+# If the wizard could not run at all, do not block the boot: the sign-in screen
+# still appears and the service tries again at the next start.
+exit 0

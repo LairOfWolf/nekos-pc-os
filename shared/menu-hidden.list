@@ -1,0 +1,21 @@
+# Launchers hidden from the app menu to avoid duplicates and dead ends.
+# The programs stay installed and can still be started from a terminal.
+# install.sh writes a NoDisplay copy of each into /usr/local/share/applications;
+# delete that copy (or a line here) to bring an entry back.
+
+# Same program as "Nekos Pi OS Terminal"
+xfce4-terminal.desktop
+xfce4-terminal-emulator.desktop
+
+# Generic "preferred application" shortcuts that duplicate pinned apps
+xfce4-web-browser.desktop
+xfce4-file-manager.desktop
+xfce4-mail-reader.desktop
+
+# Replaced by the Nekos "Task Manager" (nekos-taskmanager); the Xfce one stays
+# installed and can be started by typing xfce4-taskmanager
+xfce4-taskmanager.desktop
+
+# Command-line programs that only make sense inside a terminal
+python3.13.desktop
+vim.desktop

@@ -1,0 +1,56 @@
+# PC version only (Debian 13 amd64 on real hardware), on top of
+# shared/packages.list. Installed with --no-install-recommends.
+#
+# The boot loader is not listed here: the installer adds the right one for
+# the PC it is run on (grub-efi-amd64 + shim-signed for UEFI, grub-pc for
+# older BIOS machines).
+
+# --- Browser and kernel ---
+chromium
+chromium-sandbox
+linux-image-amd64
+
+# --- Processor microcode updates ---
+intel-microcode
+amd64-microcode
+
+# --- Firmware: graphics, sound, Wi-Fi, Bluetooth, network ---
+# From Debian's non-free-firmware section. Without these many laptops have
+# no Wi-Fi, no sound or a low-resolution screen.
+firmware-linux-free
+firmware-misc-nonfree
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-intel-misc
+firmware-intel-sound
+firmware-nvidia-graphics
+firmware-sof-signed
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-ath9k-htc
+firmware-brcm80211
+firmware-mediatek
+firmware-libertas
+firmware-zd1211
+bluez-firmware
+
+# --- Graphics drivers (3D, video decoding) ---
+libgl1-mesa-dri
+mesa-vulkan-drivers
+mesa-va-drivers
+intel-media-va-driver
+
+# --- Wi-Fi ---
+wpasupplicant
+iw
+wireless-regdb
+
+# --- Hardware clock (hwclock; the installer sets it, and it is handy on PCs) ---
+util-linux-extra
+
+# --- Disks: other systems on the same PC, encrypted installs ---
+os-prober
+efibootmgr
+cryptsetup
+cryptsetup-initramfs

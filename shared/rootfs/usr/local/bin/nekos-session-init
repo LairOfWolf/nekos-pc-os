@@ -1,0 +1,51 @@
+#!/bin/sh
+# Runs at every graphical sign-in (see /etc/xdg/autostart/nekos-session-init.desktop).
+# It only fills in things that cannot be expressed as static defaults, and each
+# step runs once per user, so it never overrides a choice you made later.
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/nekos"
+mkdir -p "$conf"
+
+# Home folders (Documents, Downloads, ...) and file-manager side-pane shortcuts.
+command -v xdg-user-dirs-update >/dev/null 2>&1 && xdg-user-dirs-update
+bookmarks="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0/bookmarks"
+if [ ! -e "$conf/bookmarks-set" ]; then
+    if [ ! -s "$bookmarks" ]; then
+        mkdir -p "$(dirname "$bookmarks")"
+        for kind in DOCUMENTS DOWNLOAD PICTURES MUSIC VIDEOS; do
+            dir=$(xdg-user-dir "$kind" 2>/dev/null)
+            if [ -n "$dir" ] && [ "$dir" != "$HOME" ] && [ -d "$dir" ]; then
+                printf 'file://%s\n' "$dir" | sed 's/ /%20/g' >> "$bookmarks"
+            fi
+        done
+    fi
+    : > "$conf/bookmarks-set"
+fi
+
+# Wallpaper: the property name depends on the monitor's name, which differs
+# between a VM and the Pi's HDMI ports, so set it for whatever is connected.
+if [ ! -e "$conf/wallpaper-set" ] && command -v xfconf-query >/dev/null 2>&1; then
+    wall=/usr/share/backgrounds/nekos/nekos-wallpaper.png
+    if [ -r "$wall" ]; then
+        monitors=$(xrandr --listmonitors 2>/dev/null | awk 'NR > 1 { print $NF }')
+        for mon in $monitors; do
+            base="/backdrop/screen0/monitor$mon/workspace0"
+            xfconf-query -c xfce4-desktop -n -t string -p "$base/last-image" -s "$wall"
+            xfconf-query -c xfce4-desktop -n -t int -p "$base/image-style" -s 5
+            xfconf-query -c xfce4-desktop -n -t int -p "$base/color-style" -s 0
+        done
+        [ -n "$monitors" ] && : > "$conf/wallpaper-set"
+    fi
+fi
+
+# Ctrl+Shift+Esc: accounts made before the Nekos Task Manager existed still
+# point at the Xfce one. Move them over once; a shortcut you changed yourself
+# is left alone.
+if [ ! -e "$conf/taskmanager-shortcut-set" ] && command -v xfconf-query >/dev/null 2>&1; then
+    prop='/commands/custom/<Primary><Shift>Escape'
+    if [ "$(xfconf-query -c xfce4-keyboard-shortcuts -p "$prop" 2>/dev/null)" = xfce4-taskmanager ]; then
+        xfconf-query -c xfce4-keyboard-shortcuts -p "$prop" -s nekos-taskmanager
+    fi
+    : > "$conf/taskmanager-shortcut-set"
+fi
+
+exit 0

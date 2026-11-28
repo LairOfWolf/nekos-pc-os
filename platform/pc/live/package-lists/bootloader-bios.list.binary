@@ -1,0 +1,7 @@
+# Carried on the installer image as package files (not installed in it), so
+# the installer can add the right boot loader for the PC without a network
+# connection. One list per kind of PC: the three sets exclude each other, so
+# they cannot be fetched in one request.
+# Older BIOS PCs.
+grub-pc
+grub-pc-bin

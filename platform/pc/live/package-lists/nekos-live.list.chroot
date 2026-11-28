@@ -1,0 +1,26 @@
+# Only on the installer image: what makes it start from a USB stick, and the
+# installer itself. The installer removes all of this from the installed PC.
+live-boot
+live-config
+live-config-systemd
+# Makes the live session's own account ("nekos") at start-up.
+user-setup
+systemd-sysv
+calamares
+calamares-settings-debian
+# The installer's window system plug-in and the parts its progress page uses
+# (only "recommended" by Debian, and recommendations are not installed here).
+qt6-qpa-plugins
+qt6-svg-plugins
+qml6-module-qtquick
+qml6-module-qtquick-window
+
+# What the installer needs to prepare disks and copy the system.
+rsync
+squashfs-tools
+parted
+gdisk
+e2fsprogs
+dosfstools
+btrfs-progs
+keyutils

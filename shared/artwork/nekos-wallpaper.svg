@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Nekos Pi OS default wallpaper. Original artwork for this project.
+     install.sh renders it to PNG with rsvg-convert; edit here, not the PNG. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b5b82"/>
+      <stop offset="0.45" stop-color="#2b4566"/>
+      <stop offset="1" stop-color="#162334"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.68" cy="0.42" r="0.6">
+      <stop offset="0" stop-color="#8db4e2" stop-opacity="0.60"/>
+      <stop offset="0.45" stop-color="#5f88b8" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#5f88b8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ember" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffc766" stop-opacity="0.55"/>
+      <stop offset="0.5" stop-color="#f29a2a" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#f29a2a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ribbonA" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#cfe2f7" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#cfe2f7" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#cfe2f7" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ribbonB" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8fb3de" stop-opacity="0"/>
+      <stop offset="0.55" stop-color="#8fb3de" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#8fb3de" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="ribbonAmber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f6b042" stop-opacity="0"/>
+      <stop offset="0.6" stop-color="#f6b042" stop-opacity="0.50"/>
+      <stop offset="1" stop-color="#f6b042" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fcc65c"/>
+      <stop offset="0.55" stop-color="#f3a233"/>
+      <stop offset="1" stop-color="#dd7420"/>
+    </linearGradient>
+    <linearGradient id="cheek" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dfe8f2"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d1622" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0d1622" stop-opacity="0.55"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <rect width="1920" height="1080" fill="url(#glow)"/>
+
+  <!-- sweeping light ribbons -->
+  <path d="M-80 760 C 380 520, 820 900, 1320 610 S 1900 380, 2040 470 L 2040 560 C 1880 470, 1620 640, 1330 720 S 420 660, -80 880 Z" fill="url(#ribbonB)"/>
+  <path d="M-80 600 C 300 420, 760 700, 1180 500 S 1760 200, 2040 300 L 2040 348 C 1780 262, 1500 420, 1190 560 S 330 500, -80 668 Z" fill="url(#ribbonA)"/>
+  <path d="M-80 920 C 420 700, 900 1000, 1380 760 S 1880 560, 2040 620 L 2040 650 C 1880 600, 1640 730, 1390 810 S 440 770, -80 968 Z" fill="url(#ribbonA)"/>
+  <path d="M-80 842 C 400 610, 860 950, 1350 690 S 1890 470, 2040 545 L 2040 560 C 1890 492, 1600 660, 1352 712 S 410 640, -80 866 Z" fill="url(#ribbonAmber)"/>
+
+  <!-- warm glow behind the fox -->
+  <ellipse cx="1310" cy="470" rx="330" ry="330" fill="url(#ember)"/>
+
+  <!-- fox mark -->
+  <g transform="translate(1310 478) scale(2.5) translate(-64 -66)">
+    <path d="M12 14 L47 42 Q64 35 81 42 L116 14 L113 72 L64 118 L15 72 Z" fill="#0d1622" opacity="0.35" filter="url(#soft)" transform="translate(0 10)"/>
+    <path d="M12 14 L47 42 Q64 35 81 42 L116 14 L113 72 L64 118 L15 72 Z"
+          fill="url(#fur)" stroke="#a9541a" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M21 28 L41 45 L24 58 Z" fill="#2b3a4d"/>
+    <path d="M107 28 L87 45 L104 58 Z" fill="#2b3a4d"/>
+    <path d="M15 72 L47 71 L64 96 L64 118 Z" fill="url(#cheek)"/>
+    <path d="M113 72 L81 71 L64 96 L64 118 Z" fill="url(#cheek)"/>
+    <path d="M47 42 Q64 35 81 42 L92 56 Q64 46 36 56 Z" fill="url(#gloss)"/>
+    <path d="M35 64 Q44 56 52 66 Q44 71 35 64 Z" fill="#1f2a38"/>
+    <path d="M93 64 Q84 56 76 66 Q84 71 93 64 Z" fill="#1f2a38"/>
+    <circle cx="45" cy="63" r="1.6" fill="#ffffff"/>
+    <circle cx="83" cy="63" r="1.6" fill="#ffffff"/>
+    <path d="M55 104 Q64 99 73 104 L64 116 Z" fill="#1f2a38"/>
+  </g>
+
+  <!-- darker base so the taskbar and desktop icons stay readable -->
+  <rect y="700" width="1920" height="380" fill="url(#floor)"/>
+</svg>

@@ -1,0 +1,334 @@
+/* Nekos Pi OS additions on top of the recoloured base theme.
+   build-theme.sh appends this file to the generated gtk-3.0 stylesheets.
+   Kept to flat gradients and 1px lines: no blur, no translucency. */
+
+/* ---- Taskbar: glossy slate blue ---------------------------------------- */
+.xfce4-panel.background {
+    background-color: #36557b;
+    background-image: linear-gradient(to bottom,
+        #7397c4 0%, #5378a6 46%, #40638f 50%, #2f4c6e 100%);
+    border: none;
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.45);
+    color: #ffffff;
+    font-size: 9.5pt;
+}
+.xfce4-panel.background label {
+    color: #ffffff;
+    text-shadow: 0 1px rgba(10, 20, 35, 0.65);
+}
+.xfce4-panel.background button {
+    color: #ffffff;
+    background-color: transparent;
+    background-image: none;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    box-shadow: none;
+    text-shadow: 0 1px rgba(10, 20, 35, 0.65);
+    padding: 0 3px;
+    margin: 2px 0;
+    min-width: 0;
+}
+.xfce4-panel.background button:hover {
+    background-image: linear-gradient(to bottom,
+        rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.16) 48%,
+        rgba(255, 255, 255, 0.06) 50%, rgba(255, 255, 255, 0.20) 100%);
+    border-color: rgba(255, 255, 255, 0.55);
+}
+/* Pressed buttons and the active window: warm amber glass */
+.xfce4-panel.background button:active,
+.xfce4-panel.background button:checked {
+    background-image: linear-gradient(to bottom,
+        rgba(255, 228, 160, 0.62) 0%, rgba(250, 190, 90, 0.40) 48%,
+        rgba(242, 154, 42, 0.36) 50%, rgba(255, 210, 122, 0.52) 100%);
+    border-color: rgba(255, 220, 150, 0.90);
+    box-shadow: inset 0 0 0 1px rgba(20, 35, 55, 0.25);
+}
+
+/* Open-window buttons: a soft glass tile each, like classic taskbar buttons */
+.xfce4-panel.background #tasklist button,
+.xfce4-panel.background .tasklist button {
+    background-image: linear-gradient(to bottom,
+        rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.10) 48%,
+        rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.12) 100%);
+    border-color: rgba(255, 255, 255, 0.34);
+    padding: 0 6px;
+    margin: 3px 1px;
+}
+.xfce4-panel.background #tasklist button:hover,
+.xfce4-panel.background .tasklist button:hover {
+    background-image: linear-gradient(to bottom,
+        rgba(255, 255, 255, 0.46) 0%, rgba(255, 255, 255, 0.20) 48%,
+        rgba(255, 255, 255, 0.10) 50%, rgba(255, 255, 255, 0.26) 100%);
+    border-color: rgba(255, 255, 255, 0.65);
+}
+.xfce4-panel.background #tasklist button:checked,
+.xfce4-panel.background .tasklist button:checked {
+    background-image: linear-gradient(to bottom,
+        rgba(255, 228, 160, 0.70) 0%, rgba(250, 190, 90, 0.46) 48%,
+        rgba(242, 154, 42, 0.42) 50%, rgba(255, 210, 122, 0.60) 100%);
+    border-color: rgba(255, 224, 160, 0.95);
+}
+
+/* Menu button: no frame, just the fox badge with a glow on hover */
+.xfce4-panel.background #whiskermenu-button {
+    border-color: transparent;
+    background-image: none;
+    padding: 0 4px;
+    margin: 0;
+}
+.xfce4-panel.background #whiskermenu-button:hover,
+.xfce4-panel.background #whiskermenu-button:checked {
+    background-image: radial-gradient(circle, rgba(255, 214, 140, 0.55) 0%, rgba(255, 214, 140, 0) 70%);
+    border-color: transparent;
+    box-shadow: none;
+}
+
+/* Show Desktop: a slim glass strip at the far right */
+.xfce4-panel.background #showdesktop-button {
+    border-left: 1px solid rgba(255, 255, 255, 0.40);
+    border-radius: 0;
+    margin: 0 0 0 4px;
+    padding: 0 2px;
+}
+
+/* ---- App menu ----------------------------------------------------------- */
+#whiskermenu-window {
+    background-color: #f1f4f8;
+    border: 1px solid #1c2e45;
+}
+#whiskermenu-window entry {
+    min-height: 30px;
+}
+#whiskermenu-window treeview:hover,
+#whiskermenu-window iconview:hover {
+    background-color: #fde3b0;
+    color: #1f2a38;
+}
+#whiskermenu-window button:checked {
+    background-image: linear-gradient(to bottom, #ffe09a, #f6b042);
+    border-color: #b9781f;
+    color: #1f2a38;
+}
+
+/* ---- Alt+Tab switcher --------------------------------------------------- */
+#xfwm-tabwin {
+    background-color: rgba(38, 60, 88, 0.96);
+    border: 1px solid #16263a;
+    border-radius: 8px;
+    padding: 10px;
+    color: #ffffff;
+}
+#xfwm-tabwin button {
+    background-image: none;
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    color: #ffffff;
+}
+#xfwm-tabwin button:hover,
+#xfwm-tabwin button:focus,
+#xfwm-tabwin button:checked {
+    background-image: linear-gradient(to bottom, rgba(255, 228, 160, 0.60), rgba(242, 154, 42, 0.40));
+    border-color: rgba(255, 224, 160, 0.95);
+}
+
+/* ---- Desktop icons: plain white captions with a shadow, amber when selected */
+XfdesktopIconView.view {
+    background: transparent;
+    color: #ffffff;
+}
+XfdesktopIconView.view .label,
+XfdesktopIconView.view.label,
+XfdesktopIconView .label {
+    background-color: transparent;
+    background-image: none;
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 4px rgba(0, 0, 0, 0.75);
+}
+XfdesktopIconView.view .label:selected,
+XfdesktopIconView.view.label:selected,
+XfdesktopIconView.view .label:active,
+XfdesktopIconView.view.label:active,
+XfdesktopIconView.view:selected {
+    background-color: rgba(246, 176, 66, 0.55);
+    color: #ffffff;
+    border-radius: 3px;
+}
+
+/* ---- Amber selections carry dark text ------------------------------------
+   The base theme pairs its accent with white text, which is hard to read on
+   amber, so every selected / highlighted state gets dark slate text. */
+@define-color theme_selected_fg_color #1b2430;
+@define-color theme_unfocused_selected_fg_color #1b2430;
+*:selected,
+*:selected:focus,
+selection,
+.view:selected,
+.view:selected:focus,
+.view text selection,
+textview text selection,
+entry selection,
+label selection,
+treeview.view:selected,
+treeview.view:selected:focus,
+iconview:selected,
+iconview:selected:focus,
+row:selected,
+row:selected label,
+row:selected image,
+list row:selected,
+placessidebar row:selected,
+placessidebar row:selected label,
+.sidebar row:selected,
+menu menuitem:hover,
+menu menuitem:hover label,
+menu menuitem:hover accelerator,
+menubar > menuitem:hover,
+menubar > menuitem:hover label,
+.menu menuitem:hover,
+popover modelbutton:hover,
+calendar:selected,
+notebook > header tab:checked:selected,
+#whiskermenu-window treeview:selected,
+#whiskermenu-window iconview:selected {
+    color: #1b2430;
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+}
+
+/* Volume button: match the size of the tray icons beside it */
+.xfce4-panel.background #pulseaudio-button image {
+    -gtk-icon-transform: scale(0.72);
+}
+
+/* ---- Sign-in screen (lightdm-gtk-greeter) --------------------------------
+   Same night-sky glass as the first-start setup: deep navy panel, crimson to
+   teal accent strip, cyan focus glow. These IDs only exist on the sign-in
+   screen, so nothing here affects the desktop. */
+.lightdm-gtk-greeter #panel_window {
+    background-color: rgba(6, 10, 18, 0.80);
+    background-image: none;
+    color: #dbe7ff;
+    box-shadow: inset 0 -1px rgba(110, 160, 255, 0.28);
+    font-weight: normal;
+}
+.lightdm-gtk-greeter #panel_window menubar,
+.lightdm-gtk-greeter #panel_window menubar > menuitem,
+.lightdm-gtk-greeter #panel_window label {
+    background-color: transparent;
+    color: #dbe7ff;
+    box-shadow: none;
+    text-shadow: none;
+}
+#panel_window menubar > menuitem:hover { color: #7beaf2; }
+
+.lightdm-gtk-greeter #login_window,
+.lightdm-gtk-greeter #shutdown_dialog,
+.lightdm-gtk-greeter #restart_dialog {
+    background-color: rgba(8, 13, 24, 0.90);
+    background-image: none;
+    color: #e6eefc;
+    border: 1px solid rgba(110, 160, 255, 0.32);
+    border-radius: 14px;
+    box-shadow: none;
+}
+.lightdm-gtk-greeter #login_window #content_frame,
+.lightdm-gtk-greeter #content_frame {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    padding: 22px 26px 16px 26px;
+}
+.lightdm-gtk-greeter #login_window #buttonbox_frame,
+.lightdm-gtk-greeter #buttonbox_frame {
+    background-color: transparent;
+    background-image: linear-gradient(to right,
+        rgba(214, 40, 72, 0.50) 0%, rgba(86, 54, 168, 0.38) 55%, rgba(20, 150, 175, 0.38) 100%);
+    border: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0 0 13px 13px;
+    box-shadow: none;
+    padding: 12px 18px 12px 18px;
+}
+.lightdm-gtk-greeter #login_window label,
+.lightdm-gtk-greeter #shutdown_dialog label,
+.lightdm-gtk-greeter #restart_dialog label {
+    color: #e6eefc;
+    text-shadow: none;
+}
+.lightdm-gtk-greeter #login_window #user_combobox,
+.lightdm-gtk-greeter #login_window combobox button.combo,
+.lightdm-gtk-greeter #login_window combobox button.combo label {
+    color: #f3f7ff;
+    font-size: 18px;
+    font-weight: bold;
+    text-shadow: none;
+}
+#login_window combobox button.combo arrow { color: #7beaf2; }
+.lightdm-gtk-greeter #login_window #user_image {
+    padding: 4px;
+    border-radius: 12px;
+    background-color: rgba(16, 26, 44, 0.95);
+    box-shadow: 0 0 0 2px rgba(47, 217, 230, 0.65);
+}
+.lightdm-gtk-greeter #login_window #user_image_border {
+    background-color: transparent;
+    background-image: none;
+    border-radius: 12px;
+    box-shadow: none;
+}
+.lightdm-gtk-greeter #login_window entry {
+    background-color: rgba(16, 26, 44, 0.96);
+    background-image: none;
+    color: #eef4ff;
+    caret-color: #2fd9e6;
+    border: 1px solid #2c4169;
+    border-radius: 6px;
+    box-shadow: none;
+    min-height: 32px;
+    padding: 2px 10px;
+}
+.lightdm-gtk-greeter #login_window entry:focus {
+    border-color: #2fd9e6;
+    box-shadow: 0 0 0 1px rgba(47, 217, 230, 0.55);
+}
+#login_window entry selection { background-color: #2fd9e6; color: #0b1220; }
+.lightdm-gtk-greeter #login_window button,
+.lightdm-gtk-greeter #shutdown_dialog button,
+.lightdm-gtk-greeter #restart_dialog button {
+    background-color: rgba(30, 44, 72, 0.90);
+    background-image: none;
+    border: 1px solid #3a4c70;
+    border-radius: 8px;
+    box-shadow: none;
+    color: #e6eefc;
+    text-shadow: none;
+    padding: 7px 20px;
+}
+#login_window button label { color: #e6eefc; }
+.lightdm-gtk-greeter #login_window button#login_button,
+.lightdm-gtk-greeter #login_window button#login_button,
+.lightdm-gtk-greeter #shutdown_dialog button#shutdown_button,
+.lightdm-gtk-greeter #restart_dialog button#restart_button {
+    background-image: linear-gradient(to bottom, #ff5c79, #d32649);
+    border: 1px solid #ff8aa0;
+    box-shadow: 0 3px 12px rgba(214, 40, 72, 0.40);
+    color: #ffffff;
+    font-weight: bold;
+    text-shadow: 0 1px rgba(0, 0, 0, 0.4);
+}
+#login_window button#login_button label { color: #ffffff; }
+.lightdm-gtk-greeter #login_window button#login_button:hover,
+.lightdm-gtk-greeter #login_window button#login_button:hover,
+.lightdm-gtk-greeter #login_window button#login_button:active {
+    background-image: linear-gradient(to bottom, #ff7890, #e2345a);
+    border-color: #ffffff;
+}
+.lightdm-gtk-greeter #login_window #greeter_infobar,
+.lightdm-gtk-greeter #greeter_infobar {
+    background-color: rgba(214, 40, 72, 0.30);
+    background-image: none;
+    border: none;
+    color: #ffd0d8;
+}

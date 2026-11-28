@@ -1,0 +1,219 @@
+# Nekos Pi OS interactive shell setup.
+#
+# Sourced from /etc/bash.bashrc. It only changes interactive Bash sessions:
+# scripts, cron jobs, scp/rsync and other non-interactive tools return on the
+# first line and behave exactly as on stock Debian.
+#
+#   nekos-header off       hide the welcome banner      (nekos-header on to restore)
+#   NEKOS_PROMPT=plain     in ~/.bashrc: one-line prompt without the coloured blocks
+#   NEKOS_PROMPT=off       in ~/.bashrc: keep your own PS1 untouched
+
+case $- in *i*) ;; *) return 0 ;; esac
+[ -n "${BASH_VERSION:-}" ] || return 0
+
+# --- History and completion -------------------------------------------------
+# Append to the history file instead of overwriting it, so history survives
+# several terminals being open at once, and keep line wrapping correct after
+# the window is resized.
+shopt -s histappend checkwinsize
+: "${HISTCONTROL:=ignoreboth}"
+
+if ! shopt -oq posix && [ -z "${BASH_COMPLETION_VERSINFO:-}" ] \
+    && [ -r /usr/share/bash-completion/bash_completion ]; then
+    . /usr/share/bash-completion/bash_completion
+fi
+
+# --- Colour for everyday commands (interactive use only) --------------------
+if command -v dircolors >/dev/null 2>&1 && [ -z "${LS_COLORS:-}" ]; then
+    eval "$(dircolors -b)"
+fi
+alias ls >/dev/null 2>&1 || alias ls='ls --color=auto'
+alias grep >/dev/null 2>&1 || alias grep='grep --color=auto'
+alias diff >/dev/null 2>&1 || alias diff='diff --color=auto'
+alias ip >/dev/null 2>&1 || alias ip='ip -color=auto'
+
+# --- What this terminal can show ---------------------------------------------
+# "rich": 24-bit colour and a UTF-8 locale (the Nekos Pi OS Terminal and most
+#         modern terminals) -> two-line prompt with coloured blocks.
+# "plain": the text console, serial lines, old terminals -> classic one-liner.
+__nekos_rich=0
+case ${COLORTERM:-} in
+    truecolor|24bit)
+        case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
+            *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) __nekos_rich=1 ;;
+        esac
+        ;;
+esac
+[ "${TERM:-}" = linux ] && __nekos_rich=0
+
+# Every escape sequence in the prompt is wrapped in \[ \] so readline counts
+# the visible width correctly and long commands wrap and edit properly.
+# Colours are "r;g;b" strings so the prompt is built without starting any
+# process (it is redrawn after every command).
+if [ "$__nekos_rich" = 1 ]; then
+    # Night-sky palette taken from the default wallpaper.
+    __nk_user_rgb='31;196;214'     # moon cyan
+    __nk_root_rgb='230;48;82'      # crimson: a root shell is unmistakable
+    __nk_path_rgb='52;84;150'      # steel blue
+    __nk_git_rgb='124;84;222'      # violet
+    __nk_fail_rgb='200;40;70'      # crimson
+    __nk_frame='\[\e[38;2;88;112;158m\]'
+    __nk_dark='\[\e[38;2;10;16;28m\]'
+    __nk_light='\[\e[38;2;240;246;255m\]'
+else
+    if [ "$(tput colors 2>/dev/null || echo 8)" -ge 256 ]; then
+        __nekos_c_user='\[\e[1;38;5;44m\]'
+        __nekos_c_root='\[\e[1;38;5;197m\]'
+        __nekos_c_path='\[\e[38;5;75m\]'
+        __nekos_c_git='\[\e[38;5;141m\]'
+        __nekos_c_fail='\[\e[1;38;5;197m\]'
+        __nekos_c_dim='\[\e[38;5;246m\]'
+    else
+        __nekos_c_user='\[\e[1;36m\]'
+        __nekos_c_root='\[\e[1;31m\]'
+        __nekos_c_path='\[\e[1;34m\]'
+        __nekos_c_git='\[\e[35m\]'
+        __nekos_c_fail='\[\e[1;31m\]'
+        __nekos_c_dim='\[\e[37m\]'
+    fi
+fi
+__nekos_c_reset='\[\e[0m\]'
+__nekos_c_bold='\[\e[1m\]'
+
+# --- Git branch without starting a process ----------------------------------
+# Walks up from the current folder looking for .git and reads HEAD directly.
+# Falls back to git itself only for worktrees and submodules (.git is a file).
+__nekos_git_branch() {
+    local dir=$PWD head
+    __nekos_branch=''
+    while :; do
+        if [ -e "$dir/.git" ]; then
+            if [ -f "$dir/.git/HEAD" ]; then
+                read -r head < "$dir/.git/HEAD" || return
+                case $head in
+                    'ref: refs/heads/'*) __nekos_branch=${head#ref: refs/heads/} ;;
+                    'ref: '*) __nekos_branch=${head#ref: } ;;
+                    *) __nekos_branch=${head:0:7} ;;
+                esac
+            elif command -v git >/dev/null 2>&1; then
+                __nekos_branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null \
+                    || git rev-parse --short HEAD 2>/dev/null)
+            fi
+            return
+        fi
+        [ -z "$dir" ] && return
+        dir=${dir%/*}
+    done
+}
+
+# One coloured block of the rich prompt. Each block ends with an arrow in its
+# own colour, drawn on the next block's background.
+#   __nekos_seg "<r g b>" "<text colour escape>" "<text>"
+__nekos_seg() {
+    local rgb=$1 ink=$2 text=$3
+    if [ -n "$__nk_prev" ]; then
+        __nk_line+="\[\e[48;2;${rgb}m\e[38;2;${__nk_prev}m\]"$'\ue0b0'
+    fi
+    __nk_line+="\[\e[48;2;${rgb}m\]${ink}${text}"
+    __nk_prev=$rgb
+}
+
+# --- Prompt -----------------------------------------------------------------
+# Rich:   +- user@host > ~/folder > branch > x 1        (blocks of colour)
+#         +-> _
+# Plain:  user@host:~/folder (branch) [1]$
+__nekos_prompt() {
+    local status=$?
+    case ${NEKOS_PROMPT:-on} in off) return $status ;; esac
+
+    local title='' root=0
+    [ "${EUID:-$(id -u)}" -eq 0 ] && root=1
+    case ${TERM:-} in
+        xterm*|vte*|rxvt*|screen*|tmux*) title='\[\e]0;\u@\h: \w\a\]' ;;
+    esac
+    __nekos_git_branch
+
+    if [ "$__nekos_rich" = 1 ] && [ "${NEKOS_PROMPT:-on}" != plain ]; then
+        local __nk_line='' __nk_prev='' mark
+        if [ "$root" = 1 ]; then
+            __nekos_seg "$__nk_root_rgb" "${__nekos_c_bold}${__nk_light}" $' \u26a1 \\u@\\h '
+            mark='\[\e[1;38;2;255;92;120m\]#'
+        else
+            __nekos_seg "$__nk_user_rgb" "${__nekos_c_bold}${__nk_dark}" ' \u@\h '
+            mark='\[\e[1;38;2;47;217;230m\]'$'\u276f'
+        fi
+        __nk_line+='\[\e[22m\]'
+        __nekos_seg "$__nk_path_rgb" "$__nk_light" ' \w '
+        [ -n "$__nekos_branch" ] && __nekos_seg "$__nk_git_rgb" "$__nk_light" $' \ue0a0 '"${__nekos_branch} "
+        [ "$status" -ne 0 ] && __nekos_seg "$__nk_fail_rgb" "${__nekos_c_bold}${__nk_light}" $' \u00d7 '"${status} "
+        # Closing arrow on the terminal's own background.
+        __nk_line+="\[\e[0m\e[38;2;${__nk_prev}m\]"$'\ue0b0'"${__nekos_c_reset}"
+        [ "$status" -ne 0 ] && [ "$root" = 0 ] && mark='\[\e[1;38;2;255;92;120m\]'$'\u276f'
+        PS1="${title}${__nk_frame}"$'\u256d\u2500'"${__nekos_c_reset}${__nk_line}"$'\n'"${__nk_frame}"$'\u2570\u2500'"${mark}${__nekos_c_reset} "
+    else
+        local who mark git='' fail=''
+        if [ "$root" = 1 ]; then
+            who="${__nekos_c_root:-}\u@\h${__nekos_c_reset}"
+            mark="${__nekos_c_root:-}#${__nekos_c_reset}"
+        else
+            who="${__nekos_c_user:-}\u@\h${__nekos_c_reset}"
+            mark='$'
+        fi
+        [ -n "$__nekos_branch" ] && git=" ${__nekos_c_git:-}(${__nekos_branch})${__nekos_c_reset}"
+        [ "$status" -ne 0 ] && fail=" ${__nekos_c_fail:-}[${status}]${__nekos_c_reset}"
+        PS1="${title}${who}${__nekos_c_dim:-}:${__nekos_c_reset}${__nekos_c_path:-}\w${__nekos_c_reset}${git}${fail}${mark} "
+    fi
+    return $status
+}
+
+case ";${PROMPT_COMMAND:-};" in
+    *__nekos_prompt*) ;;
+    *) PROMPT_COMMAND="__nekos_prompt${PROMPT_COMMAND:+; $PROMPT_COMMAND}" ;;
+esac
+
+# --- Welcome banner ---------------------------------------------------------
+# Shown once per local terminal window. Not shown over SSH, inside sudo/su
+# shells, in nested shells, or when output is not a terminal.
+__nekos_header() {
+    [ -t 1 ] || return 0
+    [ -z "${NEKOS_HEADER_SHOWN:-}" ] || return 0
+    [ -z "${SSH_CONNECTION:-}${SSH_TTY:-}${SUDO_USER:-}" ] || return 0
+    [ ! -e /etc/nekos/no-header ] || return 0
+    [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/nekos/no-header" ] || return 0
+    [ -r /etc/nekos-release ] || return 0
+
+    local NEKOS_NAME NEKOS_VERSION NEKOS_REVISION NEKOS_PLATFORM NEKOS_BUILD_DATE
+    . /etc/nekos-release
+
+    if [ "$__nekos_rich" = 1 ] && [ -r /etc/nekos/header.ansi ]; then
+        # The banner art is drawn once at install time; only the status line
+        # below it is worked out here, using shell built-ins (no processes).
+        local key value _ total=0 avail=0 up=0 kernel=''
+        while read -r key value _; do
+            case $key in
+                MemTotal:) total=$value ;;
+                MemAvailable:) avail=$value; break ;;
+            esac
+        done < /proc/meminfo
+        read -r up _ < /proc/uptime; up=${up%%.*}
+        read -r _ _ kernel _ < /proc/version
+        local used=$(( (total - avail) / 1024 )) all=$(( total / 1024 ))
+        local upt
+        if [ "$up" -ge 3600 ]; then upt="$(( up / 3600 ))h $(( up % 3600 / 60 ))m"; else upt="$(( up / 60 ))m"; fi
+        local c=$'\e[38;2;47;217;230m' a=$'\e[38;2;255;193;69m' m=$'\e[38;2;197;139;255m'
+        local d=$'\e[38;2;106;126;164m' w=$'\e[38;2;215;227;247m' r=$'\e[0m' dot=$'\u25aa'
+        printf '\n%s' "$(< /etc/nekos/header.ansi)"
+        printf '\n%s\n%s\n\n' \
+            "            ${a}v${NEKOS_VERSION}${d} ${NEKOS_REVISION:+$NEKOS_REVISION }${dot} ${c}kernel ${kernel%%-*}${d} ${dot} ${m}up ${upt}${d} ${dot} ${w}${used} / ${all} MB${r}" \
+            "            ${d}tips ${w}nekos-help${d} ${dot} hide this ${w}nekos-header off${r}"
+    else
+        local a=$'\e[1;36m' s=$'\e[1;34m' d=$'\e[37m' r=$'\e[0m'
+        printf '%s\n' \
+            "${a} /\\___/\\ ${r}  ${a}${NEKOS_NAME:-Nekos Pi OS}${r} ${s}${NEKOS_VERSION:-}${r}${d}${NEKOS_REVISION:+ ($NEKOS_REVISION)}${r}" \
+            "${a} \\ o o /${r}   ${d}Hide this header: ${r}nekos-header off${d}   Tips: ${r}nekos-help" \
+            "${a}  \\_v_/${r}"
+    fi
+    export NEKOS_HEADER_SHOWN=1
+}
+__nekos_header
+unset -f __nekos_header

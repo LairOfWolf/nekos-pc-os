@@ -1,0 +1,77 @@
+#### Nekos Pi OS PC version: unattended Debian 13 install for the BUILDER VM.
+#### build-iso.ps1 fills in the @PLACEHOLDERS@ and serves this file to the
+#### Debian installer over the VirtualBox NAT loopback (http://10.0.2.2).
+####
+#### This only produces a minimal Debian machine with root SSH access from
+#### this PC, in which platform/pc/build-iso.sh builds the installer image.
+#### It is never shipped: nothing from this file ends up on the image, and
+#### the installer people use asks its own questions.
+
+### Language, country and keyboard
+d-i debian-installer/locale string en_AU.UTF-8
+d-i localechooser/supported-locales multiselect en_AU.UTF-8, en_US.UTF-8
+d-i keyboard-configuration/xkb-keymap select us
+
+### Network
+d-i netcfg/choose_interface select auto
+d-i netcfg/get_hostname string @HOSTNAME@
+d-i netcfg/get_domain string
+d-i netcfg/hostname string @HOSTNAME@
+d-i netcfg/wireless_wep string
+d-i hw-detect/load_firmware boolean true
+
+### Mirror
+d-i mirror/country string manual
+d-i mirror/http/hostname string deb.debian.org
+d-i mirror/http/directory string /debian
+d-i mirror/http/proxy string
+
+### Accounts: no regular user here. The owner creates their own admin account
+### in the first-boot setup wizard. Root is build-only and is locked afterwards.
+d-i passwd/root-login boolean true
+d-i passwd/make-user boolean false
+d-i passwd/root-password password @ROOT_PW@
+d-i passwd/root-password-again password @ROOT_PW@
+
+### Clock
+d-i clock-setup/utc boolean true
+d-i time/zone string Australia/Brisbane
+d-i clock-setup/ntp boolean true
+
+### Disk: one ext4 root plus swap on the single virtual disk
+d-i partman-auto/disk string /dev/sda
+d-i partman-auto/method string regular
+d-i partman-auto/choose_recipe select atomic
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true
+
+### APT
+d-i apt-setup/cdrom/set-first boolean false
+d-i apt-setup/disable-cdrom-entries boolean true
+d-i apt-setup/non-free-firmware boolean true
+d-i apt-setup/non-free boolean false
+d-i apt-setup/contrib boolean false
+d-i apt-setup/services-select multiselect security, updates
+d-i apt-setup/security_host string security.debian.org
+
+### Packages: standard system only
+tasksel tasksel/first multiselect standard
+d-i pkgsel/include string openssh-server sudo ca-certificates
+d-i pkgsel/upgrade select full-upgrade
+popularity-contest popularity-contest/participate boolean false
+
+### Boot loader
+d-i grub-installer/only_debian boolean true
+d-i grub-installer/with_other_os boolean false
+d-i grub-installer/bootdev string /dev/sda
+
+### Temporary build access, then power off so the build script can continue
+d-i preseed/late_command string \
+    mkdir -p -m 700 /target/root/.ssh; \
+    echo '@SSH_PUBKEY@' > /target/root/.ssh/authorized_keys; \
+    chmod 600 /target/root/.ssh/authorized_keys; \
+    echo 'PermitRootLogin prohibit-password' > /target/etc/ssh/sshd_config.d/90-nekos-build.conf
+d-i finish-install/reboot_in_progress note
+d-i debian-installer/exit/poweroff boolean true

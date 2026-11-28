@@ -1,0 +1,107 @@
+# Nekos Pi OS: PC version
+
+Nekos Pi OS for ordinary PCs and laptops (64-bit Intel/AMD): a familiar
+Windows 7-style Xfce desktop with original Neko fox artwork, Chromium with a
+ChatGPT shortcut, everyday apps, a Task Manager, and plain `apt` for
+installing and updating. It is the same desktop as the Raspberry Pi version,
+on a Debian 13 base with the firmware and drivers PCs need.
+
+It comes as one file, an `.iso` image. Written to a USB stick, it starts a
+PC into the Nekos desktop without changing anything, and can install Nekos
+Pi OS to the PC's own drive from there.
+
+## Start here
+
+- **Install it on a PC:** [docs/PC-INSTALL.md](docs/PC-INSTALL.md)
+- **What to check on a PC:** [docs/CHECKLIST.md](docs/CHECKLIST.md)
+- **How updates work, and how to publish one:** [docs/UPDATES.md](docs/UPDATES.md)
+- **What changed:** [CHANGELOG.md](CHANGELOG.md)
+- **What it looks like:** `screenshots/`
+
+## What you get
+
+- Starts on UEFI PCs, with Secure Boot on or off, and on older BIOS PCs.
+- A live session to try it first; an installer that can take the whole
+  disk, sit alongside Windows, or use partitions you choose, with optional
+  encryption. No network is needed to install.
+- Debian's firmware for common graphics, sound, Wi-Fi and Bluetooth
+  hardware, and processor microcode updates.
+- `update` in the terminal (or Nekos Pi Settings > Updates) updates
+  everything in one go: Debian packages, Flatpak apps and the Nekos layer.
+  The Nekos layer comes from this repository; no account or token is needed.
+- **Task Manager** (Ctrl+Shift+Esc): running apps and processes, live
+  performance graphs and startup apps, in the Nekos look.
+- Maintenance stays standard: `apt search`, `sudo apt install`,
+  `sudo apt remove`. There is no graphical app store or updater.
+- Apps from outside apt are supported (`.deb`, AppImage, Flatpak with
+  Flathub) but none are pre-installed.
+
+## Layout
+
+```
+VERSION                 Version number
+REVISION                Name of the current revision (what "update" compares)
+CHANGELOG.md            What changed
+shared/                 The desktop itself, the same on the PC and Pi versions
+  install.sh            Turns a minimal Debian-family system into Nekos Pi OS
+  selftest.sh           Checks an installed system against this project
+  packages.list         Apps and desktop components
+  packages-remove.list  App stores / graphical updaters that are purged
+  menu-hidden.list      Duplicate launchers hidden from the app menu
+  artwork/              Wallpaper sources
+  theme/                GTK theme recipe (colours, taskbar and menu styling)
+  rootfs/               Files copied onto the system as-is (settings,
+                        icons, launchers, the nekos-* tools)
+platform/pc/            PC only
+  packages.list         Firmware, drivers and tools real PCs need
+  post-install.sh       PC steps run after shared/install.sh (boot menu)
+  build-iso.ps1         Builds the installer image on Windows, in a builder VM
+  build-iso.sh          The build itself (Debian live-build), run in that VM
+  base.conf, preseed.cfg.in   The builder VM: pinned Debian ISO, unattended install
+  test-vm.ps1           Tries the image in a throw-away VirtualBox VM
+  live/                 What only the installer image has:
+    package-lists/        live system, installer, boot loader packages carried on the image
+    hooks/                build steps (apply Nekos, name the start menu entries)
+    rootfs/               installer settings, look, steps and launcher
+tools/                  Test update bundles, window-theme generator, VM test driver
+screenshots/            Screenshots of the PC version
+docs/                   Installing, checking, updating
+```
+
+## Building the installer image
+
+Needs Windows with VirtualBox 7.2 and Python 3, and about 30 GB free. From
+PowerShell in this folder:
+
+```powershell
+.\platform\pc\build-iso.ps1 -Stage all
+```
+
+The first run creates a small Debian builder VM (it downloads the pinned
+Debian ISO and checks its checksum), then builds the image inside it and
+copies `NekosPiOS-<version>-<revision>-pc-amd64.iso`, its `.sha256` and its
+package list to `dist\`. After a change only the build is needed:
+
+```powershell
+.\platform\pc\build-iso.ps1
+```
+
+`-Fast` uses lighter compression for a quick trial build. On Linux,
+`sudo bash platform/pc/build-iso.sh` on a Debian 13 machine does the same
+build without the VM.
+
+To try the result in a VM:
+
+```powershell
+.\platform\pc\test-vm.ps1
+```
+
+Nothing in this project writes to a real drive. Putting the image on a USB
+stick and installing is done by the person at the PC.
+
+## What it is built from
+
+Debian 13 "trixie" with its `non-free-firmware` section, Xfce, and the
+Calamares installer with Debian's installer settings as the starting point.
+Debian, Xfce, Chromium, LibreOffice and the other programs it carries
+belong to their own projects and keep their own licences.

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Turn the Nekos Pi OS terminal welcome header on or off for your account.
+#   nekos-header off | on | status
+flag="${XDG_CONFIG_HOME:-$HOME/.config}/nekos/no-header"
+
+case "${1:-status}" in
+    off)
+        mkdir -p "$(dirname "$flag")" && : > "$flag"
+        echo "Welcome header is off. New terminals open straight to the prompt."
+        ;;
+    on)
+        rm -f "$flag"
+        echo "Welcome header is on. It appears when a new local terminal opens."
+        ;;
+    status)
+        if [ -e "$flag" ] || [ -e /etc/nekos/no-header ]; then echo off; else echo on; fi
+        ;;
+    *)
+        echo "Usage: nekos-header on|off|status" >&2
+        exit 2
+        ;;
+esac

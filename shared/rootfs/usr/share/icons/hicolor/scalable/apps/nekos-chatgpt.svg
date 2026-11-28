@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Nekos Pi OS shortcut icon for the ChatGPT web app: a chat bubble with a spark.
+     Original artwork; deliberately not the OpenAI logo. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bubble" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#86a8d2"/>
+      <stop offset="0.5" stop-color="#4f739f"/>
+      <stop offset="1" stop-color="#2f4c6e"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="spark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe09a"/>
+      <stop offset="1" stop-color="#f29a2a"/>
+    </linearGradient>
+  </defs>
+  <path d="M26 12 H102 a18 18 0 0 1 18 18 V76 a18 18 0 0 1 -18 18 H62 L34 118 V94 H26 a18 18 0 0 1 -18 -18 V30 a18 18 0 0 1 18 -18 Z"
+        fill="url(#bubble)" stroke="#1f3350" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M26 16 H102 a14 14 0 0 1 14 14 V50 Q64 36 12 50 V30 a14 14 0 0 1 14 -14 Z" fill="url(#shine)"/>
+  <!-- four-point spark -->
+  <path d="M58 24 Q62 46 84 53 Q62 60 58 82 Q54 60 32 53 Q54 46 58 24 Z" fill="url(#spark)" stroke="#a9541a" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M92 28 Q93.5 37 102 40 Q93.5 43 92 52 Q90.5 43 82 40 Q90.5 37 92 28 Z" fill="#ffffff"/>
+</svg>

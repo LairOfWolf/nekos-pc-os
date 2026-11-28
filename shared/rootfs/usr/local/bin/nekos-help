@@ -1,0 +1,40 @@
+#!/bin/sh
+# Short reminder of everyday Nekos Pi OS commands.
+cat <<'EOF'
+Nekos Pi OS quick reference
+
+Updating
+  update                        update everything: system and apps, Flatpak
+                                apps and Nekos Pi OS (asks for your password)
+  update --check                only show what is available
+  Nekos Pi Settings > Updates   the same, with buttons
+  sudo nekos-update <file>      offline: a nekos-update.tar.gz from a USB stick
+
+Apps (standard Debian tools)
+  apt search <words>            find a package
+  sudo apt update               refresh the package lists
+  sudo apt install <package>    install an app (it appears in the menu)
+  sudo apt remove <package>     remove an app
+  sudo apt full-upgrade         install available system updates only
+
+Nekos Pi OS tools
+  nekos-version                 show version, base system and kernel
+  nekos-settings                Nekos Pi Settings: sign-in, ChatGPT, terminal options
+  nekos-taskmanager             Task Manager: running apps, CPU and memory, startup apps
+  nekos-header on|off           show or hide the terminal welcome header
+  nekos-chatgpt-autostart on|off   open ChatGPT at sign-in (off by default)
+  sudo nekos-autologin on|off   sign in automatically at start
+  nekos-desktop-reset           restore the default taskbar and desktop layout
+  sudo nekos-update             get Nekos Pi OS changes from GitHub
+  sudo nekos-update --check     only check whether there is an update
+
+Apps from outside apt
+  Double-click a .deb file      installs it with apt in a terminal
+  Double-click an .AppImage     runs it (asks first)
+  flatpak install flathub <app> install from Flathub; flatpak update to refresh
+
+Shortcuts
+  Super (Windows key)  app menu          Ctrl+Alt+T  terminal
+  Super+E  files       Super+D  show desktop        Alt+Tab  switch windows
+  Ctrl+Shift+Esc  Task Manager
+EOF

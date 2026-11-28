@@ -1,0 +1,8 @@
+#!/bin/sh
+# X client script for the first-start wizard (run by xinit as root).
+xsetroot -solid '#1b2838' 2>/dev/null
+xset s off -dpms 2>/dev/null
+# Use the system keyboard default until the owner picks a layout in the wizard.
+. /etc/default/keyboard 2>/dev/null
+setxkbmap -layout "${XKBLAYOUT:-us}" 2>/dev/null
+exec /usr/local/lib/nekos/nekos-setup

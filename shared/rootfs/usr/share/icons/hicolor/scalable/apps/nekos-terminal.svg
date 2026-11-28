@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Nekos Pi OS Terminal: a dark slate screen with fox ears and an amber prompt. Original artwork. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="ear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fcc65c"/>
+      <stop offset="1" stop-color="#e07b24"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c3a4c"/>
+      <stop offset="1" stop-color="#18212c"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7c9cc4"/>
+      <stop offset="1" stop-color="#3f5f88"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- fox ears behind the window -->
+  <path d="M14 6 L46 30 L16 44 Z" fill="url(#ear)" stroke="#a9541a" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M114 6 L82 30 L112 44 Z" fill="url(#ear)" stroke="#a9541a" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M21 16 L36 28 L22 36 Z" fill="#2b3a4d"/>
+  <path d="M107 16 L92 28 L106 36 Z" fill="#2b3a4d"/>
+  <!-- window -->
+  <rect x="8" y="26" width="112" height="94" rx="10" fill="url(#screen)" stroke="#111922" stroke-width="2.5"/>
+  <path d="M8 44 V36 a10 10 0 0 1 10 -10 H110 a10 10 0 0 1 10 10 V44 Z" fill="url(#bar)" stroke="#111922" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="104" cy="35" r="3.2" fill="#f3a233"/>
+  <circle cx="93" cy="35" r="3.2" fill="#dfe8f2"/>
+  <rect x="11" y="46" width="106" height="34" fill="url(#shine)"/>
+  <!-- prompt -->
+  <path d="M26 62 L48 78 L26 94" fill="none" stroke="#f6b042" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="58" y="90" width="38" height="9" rx="3" fill="#e6edf5"/>
+</svg>

@@ -1,0 +1,19 @@
+# Nekos Pi OS desktop defaults. Sourced by /etc/X11/Xsession for every
+# graphical login.
+#
+# /etc/xdg/nekos is placed ahead of /etc/xdg so the Nekos defaults for the
+# panel, window manager, terminal and so on win over the stock Xfce ones
+# without editing any package-owned file. Anything a user changes in their
+# own ~/.config still takes priority over both.
+case ":${XDG_CONFIG_DIRS:-/etc/xdg}:" in
+    *:/etc/xdg/nekos:*) ;;
+    *) XDG_CONFIG_DIRS="/etc/xdg/nekos:${XDG_CONFIG_DIRS:-/etc/xdg}" ;;
+esac
+export XDG_CONFIG_DIRS
+
+# Load the Nekos panel layout on first login instead of asking.
+export XFCE_PANEL_MIGRATE_DEFAULT=1
+
+# Qt and KDE apps use the GTK look, so they match the rest of the desktop.
+: "${QT_QPA_PLATFORMTHEME:=gtk3}"
+export QT_QPA_PLATFORMTHEME

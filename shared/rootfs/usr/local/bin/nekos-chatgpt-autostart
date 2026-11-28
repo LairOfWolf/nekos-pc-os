@@ -1,0 +1,31 @@
+#!/bin/sh
+# Choose whether ChatGPT opens automatically when you sign in. Off by default.
+#   nekos-chatgpt-autostart on | off | status
+file="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/nekos-chatgpt.desktop"
+
+case "${1:-status}" in
+    on)
+        mkdir -p "$(dirname "$file")"
+        cat > "$file" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=ChatGPT
+Comment=Open ChatGPT at sign-in (managed by nekos-chatgpt-autostart)
+Exec=nekos-chatgpt
+Icon=nekos-chatgpt
+X-GNOME-Autostart-enabled=true
+EOF
+        echo "ChatGPT will open when you sign in."
+        ;;
+    off)
+        rm -f "$file"
+        echo "ChatGPT will not open at sign-in."
+        ;;
+    status)
+        if [ -e "$file" ]; then echo on; else echo off; fi
+        ;;
+    *)
+        echo "Usage: nekos-chatgpt-autostart on|off|status" >&2
+        exit 2
+        ;;
+esac

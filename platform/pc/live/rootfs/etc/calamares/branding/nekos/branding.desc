@@ -1,0 +1,46 @@
+# Nekos Pi OS look for the installer. @VERSION@ is filled in when the image
+# is built; the two pictures are made from the Nekos artwork at the same time.
+---
+componentName:   nekos
+
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+
+windowExpanding: normal
+windowSize: 800px,580px
+windowPlacement: center
+
+strings:
+    productName:         Nekos Pi OS
+    shortProductName:    Nekos
+    version:             @VERSION@
+    shortVersion:        @VERSION@
+    versionedName:       Nekos Pi OS @VERSION@
+    shortVersionedName:  Nekos @VERSION@
+    # Shown as the name of the new partition on the disk page. It does not
+    # name the EFI folder (modules/bootloader.conf) or GRUB_DISTRIBUTOR
+    # (modules/grubcfg.conf): both have to stay Debian's for Secure Boot.
+    bootloaderEntryName: Nekos Pi OS
+    productUrl:          https://www.debian.org
+    supportUrl:          https://www.debian.org/support
+    knownIssuesUrl:      https://bugs.debian.org
+    releaseNotesUrl:     https://www.debian.org/releases/trixie/releasenotes
+    donateUrl:           https://www.debian.org
+
+sidebar: widget
+navigation: widget
+
+images:
+    productLogo:         "nekos-logo.png"
+    productIcon:         "nekos-logo.png"
+    productWelcome:      "welcome.png"
+
+slideshow:               "show.qml"
+
+style:
+   SidebarBackground:    "#2f4c6e"
+   SidebarText:          "#ffffff"
+   SidebarTextCurrent:   "#1f2a38"
+   SidebarBackgroundCurrent: "#f6b042"
+
+slideshowAPI: 2

@@ -1,0 +1,28 @@
+# Nekos Pi OS default apps for common file types. A user's own choices
+# ("Open With > Set Default") are stored in their home folder and win.
+[Default Applications]
+text/html=chromium.desktop
+x-scheme-handler/http=chromium.desktop
+x-scheme-handler/https=chromium.desktop
+application/xhtml+xml=chromium.desktop
+application/pdf=atril.desktop
+text/plain=org.xfce.mousepad.desktop
+inode/directory=thunar.desktop
+image/png=org.xfce.ristretto.desktop
+image/jpeg=org.xfce.ristretto.desktop
+image/gif=org.xfce.ristretto.desktop
+image/webp=org.xfce.ristretto.desktop
+image/bmp=org.xfce.ristretto.desktop
+video/mp4=vlc.desktop
+video/x-matroska=vlc.desktop
+video/webm=vlc.desktop
+video/quicktime=vlc.desktop
+video/x-msvideo=vlc.desktop
+audio/mpeg=vlc.desktop
+audio/flac=vlc.desktop
+audio/ogg=vlc.desktop
+audio/x-wav=vlc.desktop
+audio/mp4=vlc.desktop
+application/vnd.debian.binary-package=nekos-deb-install.desktop
+application/vnd.appimage=nekos-appimage-run.desktop
+application/x-iso9660-appimage=nekos-appimage-run.desktop

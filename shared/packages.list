@@ -1,0 +1,132 @@
+# Nekos Pi OS shared package set.
+# Installed by shared/install.sh on both the PC preview (Debian 13 amd64) and
+# the Raspberry Pi build (Raspberry Pi OS 64-bit, trixie). Every name here must
+# exist on both. Platform-only packages go in platform/<name>/packages.list.
+# Installed with --no-install-recommends, so list what is actually wanted.
+
+# --- X11 and the Xfce desktop ---
+xserver-xorg
+xinit
+x11-xserver-utils
+x11-utils
+dbus-x11
+dbus-user-session
+xfce4-session
+xfwm4
+xfce4-panel
+xfdesktop4
+xfce4-settings
+xfconf
+libxfce4ui-utils
+xfce4-appfinder
+xfce4-notifyd
+xfce4-power-manager
+xfce4-whiskermenu-plugin
+xfce4-pulseaudio-plugin
+xfce4-terminal
+xfce4-screenshooter
+xfce4-taskmanager
+lightdm
+lightdm-gtk-greeter
+desktop-base
+at-spi2-core
+polkitd
+pkexec
+mate-polkit
+upower
+xdg-user-dirs
+xdg-utils
+libnotify-bin
+
+# --- File management and removable drives ---
+thunar
+thunar-volman
+thunar-archive-plugin
+tumbler
+xarchiver
+gvfs
+gvfs-backends
+gvfs-fuse
+udisks2
+dosfstools
+exfatprogs
+ntfs-3g
+unzip
+zip
+7zip
+
+# --- Network, Bluetooth, audio ---
+network-manager
+network-manager-applet
+blueman
+bluez
+pipewire-audio
+pavucontrol
+pulseaudio-utils
+rtkit
+alsa-utils
+
+# --- Everyday apps ---
+mousepad
+atril
+ristretto
+vlc
+galculator
+libreoffice-writer
+libreoffice-calc
+libreoffice-gtk3
+libreoffice-l10n-en-gb
+hunspell-en-au
+
+# --- Look and feel ---
+greybird-gtk-theme
+elementary-xfce-icon-theme
+adwaita-icon-theme
+gtk2-engines-murrine
+gtk2-engines-pixbuf
+librsvg2-common
+librsvg2-bin
+fonts-noto-core
+fonts-noto-color-emoji
+fonts-jetbrains-mono
+fonts-liberation
+fonts-dejavu-core
+
+# --- Shell and maintenance tools ---
+sudo
+bash-completion
+git
+curl
+wget
+ca-certificates
+nano
+less
+man-db
+htop
+file
+locales
+tzdata
+keyboard-configuration
+console-setup
+usbutils
+pciutils
+python3
+python3-gi
+python3-gi-cairo
+python3-psutil
+gir1.2-wnck-3.0
+gir1.2-gtk-3.0
+
+# --- Running apps from outside apt (support only; no apps are added) ---
+# AppImage files need the FUSE 2 library; Flatpak is the tool plus the desktop
+# portals its apps use for file dialogs; the Qt plugins make KDE/Qt apps follow
+# the Nekos theme; the keyring is the password store that apps such as VS Code
+# expect to find.
+libfuse2t64
+flatpak
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+qt5-gtk-platformtheme
+qt6-gtk-platformtheme
+gnome-keyring
+libpam-gnome-keyring

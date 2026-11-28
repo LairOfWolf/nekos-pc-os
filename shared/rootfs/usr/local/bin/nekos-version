@@ -1,0 +1,21 @@
+#!/bin/sh
+# Print the Nekos Pi OS version and what it is built on.
+#   nekos-version          full summary
+#   nekos-version --short  version number only
+. /etc/nekos-release 2>/dev/null || { echo "Nekos Pi OS (release file missing)"; exit 1; }
+
+if [ "${1:-}" = --short ]; then
+    echo "$NEKOS_VERSION"
+    exit 0
+fi
+
+base=$(. /etc/os-release 2>/dev/null && echo "$PRETTY_NAME")
+mem=$(awk '/MemTotal/ {printf "%.1f GB", $2/1048576}' /proc/meminfo)
+
+echo "$NEKOS_NAME $NEKOS_VERSION"
+echo "  Revision : ${NEKOS_REVISION:-unknown}"
+echo "  Platform : ${NEKOS_PLATFORM:-unknown}"
+echo "  Built    : ${NEKOS_BUILD_DATE:-unknown}"
+echo "  Base     : ${base:-unknown}"
+echo "  Kernel   : $(uname -sr) ($(uname -m))"
+echo "  Memory   : $mem"

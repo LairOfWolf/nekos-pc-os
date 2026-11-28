@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs at sign-in in the live session: put "Install Nekos Pi OS" on the desktop.
+grep -qw 'boot=live' /proc/cmdline || exit 0
+
+desktop=$(xdg-user-dir DESKTOP 2>/dev/null)
+[ -n "$desktop" ] && [ "$desktop" != "$HOME" ] || desktop="$HOME/Desktop"
+mkdir -p "$desktop"
+icon="$desktop/nekos-install.desktop"
+cp /usr/share/applications/nekos-install.desktop "$icon"
+chmod +x "$icon"
+# Xfce only starts desktop launchers it has been told to trust.
+gio set --type=string "$icon" metadata::trusted true 2>/dev/null
+gio set --type=string "$icon" metadata::xfce-exe-checksum "$(sha256sum "$icon" | cut -f1 -d' ')" 2>/dev/null
+touch "$icon"
+exit 0
