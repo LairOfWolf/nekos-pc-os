@@ -13,7 +13,12 @@ install it to the PC's own drive if you want to keep it.
 | Base | Debian 13 "trixie", with Debian's firmware for graphics, sound, Wi-Fi and Bluetooth |
 | Network | Not needed to install. Needed afterwards for updates |
 
-## 1. Check the file
+## 1. Download and check the file
+
+Get the image from the
+[latest release](https://github.com/LairOfWolf/nekos-pc-os/releases/latest):
+under Assets, the file ending in `-pc-amd64.iso`, and the `.sha256` file
+next to it.
 
 In PowerShell, in the folder that holds the image:
 

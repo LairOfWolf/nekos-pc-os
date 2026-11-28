@@ -10,6 +10,12 @@ It comes as one file, an `.iso` image. Written to a USB stick, it starts a
 PC into the Nekos desktop without changing anything, and can install Nekos
 Pi OS to the PC's own drive from there.
 
+## Download
+
+**[Get the latest installer image](https://github.com/LairOfWolf/nekos-pc-os/releases/latest)**:
+on that page, under Assets, take the file ending in `-pc-amd64.iso`
+(about 1.5 GB). The `.sha256` file next to it is for checking the download.
+
 ## Start here
 
 - **Install it on a PC:** [docs/PC-INSTALL.md](docs/PC-INSTALL.md)
