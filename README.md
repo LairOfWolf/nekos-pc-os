@@ -62,72 +62,11 @@ Games that support Linux run, and so do many Windows games through Steam
   for most games.
 - Some online games with anti-cheat refuse to run on Linux at all.
 
-## Layout
+## The Raspberry Pi version
 
-```
-VERSION                 Version number
-REVISION                Name of the current revision (what "update" compares)
-CHANGELOG.md            What changed
-shared/                 The desktop itself
-  install.sh            Turns a minimal Debian-family system into Nekos OS
-  selftest.sh           Checks an installed system against this project
-  packages.list         Apps and desktop components
-  packages-remove.list  Other app stores / graphical updaters that are purged
-  menu-hidden.list      Duplicate launchers hidden from the app menu
-  artwork/              Wallpaper sources
-  theme/                GTK theme recipe (colours, taskbar and menu styling)
-  rootfs/               Files copied onto the system as-is (settings,
-                        icons, launchers, the nekos-* tools)
-platform/pc/            PC only
-  packages.list         Firmware, drivers and tools real PCs need
-  post-install.sh       PC steps run after shared/install.sh (boot menu)
-  build-iso.ps1         Builds the installer image on Windows, in a builder VM
-  build-iso.sh          The build itself (Debian live-build), run in that VM
-  base.conf, preseed.cfg.in   The builder VM: pinned Debian ISO, unattended install
-  test-vm.ps1           Tries the image in a throw-away VirtualBox VM
-  live/                 What only the installer image has:
-    package-lists/        live system, installer, boot loader packages carried on the image
-    hooks/                build steps (apply Nekos, name the start menu entries)
-    rootfs/               installer settings, look, steps and launcher
-tools/                  Test update bundles, window-theme generator, VM test driver
-screenshots/            Screenshots
-docs/                   Installing, checking, updating
-```
-
-## Building the installer image
-
-Needs Windows with VirtualBox 7.2 and Python 3, and about 30 GB free. From
-PowerShell in this folder:
-
-```powershell
-.\platform\pc\build-iso.ps1 -Stage all
-```
-
-The first run creates a small Debian builder VM (it downloads the pinned
-Debian ISO and checks its checksum), then builds the image inside it and
-copies `NekosOS-<version>-<revision>-pc-amd64.iso`, its `.sha256` and its
-package list to `dist\`. After a change only the build is needed:
-
-```powershell
-.\platform\pc\build-iso.ps1
-```
-
-Each build clears its working files afterwards and keeps only the two
-newest images in `dist\` (the current one and the one before it); older ones
-are deleted. `tools\prune-dist.ps1 -WhatIf` shows what that would remove.
-
-`-Fast` uses lighter compression for a quick trial build. On Linux,
-`sudo bash platform/pc/build-iso.sh` on a Debian 13 machine does the same
-build without the VM.
-
-To try the result in a VM:
-
-```powershell
-.\platform\pc\test-vm.ps1
-```
-
-Nothing in this project writes to a real drive. Putting the image on a USB
-stick and installing is done by the person at the PC.
+Nekos Pi OS, the Raspberry Pi version, is private for now. It is still a work
+in progress, and for the moment most of the effort is going into this PC
+version first.
 
 ## What it is built from
 
