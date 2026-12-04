@@ -12,11 +12,16 @@ case $- in *i*) ;; *) return 0 ;; esac
 [ -n "${BASH_VERSION:-}" ] || return 0
 
 # --- History and completion -------------------------------------------------
-# Append to the history file instead of overwriting it, so history survives
-# several terminals being open at once, and keep line wrapping correct after
-# the window is resized.
+# The commands you typed are remembered: press the Up arrow (or Ctrl+R to
+# search them), also after a restart or shutdown. Each command is written to
+# the history file (~/.bash_history) the moment it has run, see
+# __nekos_prompt below, so nothing is lost when the PC is switched off or
+# several terminals are open at once. Line wrapping stays correct after the
+# window is resized.
 shopt -s histappend checkwinsize
 : "${HISTCONTROL:=ignoreboth}"
+HISTSIZE=5000
+HISTFILESIZE=10000
 
 if ! shopt -oq posix && [ -z "${BASH_COMPLETION_VERSINFO:-}" ] \
     && [ -r /usr/share/bash-completion/bash_completion ]; then
@@ -124,6 +129,8 @@ __nekos_seg() {
 # Plain:  user@host:~/folder (branch) [1]$
 __nekos_prompt() {
     local status=$?
+    # Save the command that has just run (see "History" above).
+    history -a
     case ${NEKOS_PROMPT:-on} in off) return $status ;; esac
 
     local title='' root=0

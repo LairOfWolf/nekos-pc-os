@@ -1,0 +1,43 @@
+#!/bin/sh
+# Set the desktop wallpaper for your account, on every screen.
+#   nekos-wallpaper PICTURE     use that picture (png, jpg, webp, ...)
+#   nekos-wallpaper --default   back to the Nekos wallpaper
+#   nekos-wallpaper --show      print which picture is the wallpaper now
+# The same thing is in Nekos Settings > Desktop > Wallpaper, and on the
+# right-click menu of a picture in Neko PC ("Set as wallpaper").
+default=/usr/share/backgrounds/nekos/nekos-wallpaper.png
+command -v xfconf-query >/dev/null 2>&1 || { echo "nekos-wallpaper: run this inside the desktop session." >&2; exit 1; }
+
+# The wallpaper is kept per screen, under the screen's name: the screens that
+# are connected now, and the ones the setting already knows.
+screens=$( { xrandr --listmonitors 2>/dev/null | awk 'NR > 1 { print $NF }'
+             xfconf-query -c xfce4-desktop -l 2>/dev/null \
+                 | sed -n 's#^/backdrop/screen0/monitor\([^/]*\)/workspace0/last-image$#\1#p'; } | sort -u)
+
+case ${1:-} in
+    -h|--help|"")
+        sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
+        exit 0
+        ;;
+    --show)
+        for screen in $(xrandr --listmonitors 2>/dev/null | awk 'NR > 1 { print $NF }'); do
+            now=$(xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor$screen/workspace0/last-image" 2>/dev/null)
+            [ -n "$now" ] && { echo "$now"; exit 0; }
+        done
+        echo "$default"
+        exit 0
+        ;;
+    --default) picture=$default ;;
+    *) picture=$(realpath -- "$1" 2>/dev/null) ;;
+esac
+if [ -z "$picture" ] || [ ! -f "$picture" ] || [ ! -r "$picture" ]; then
+    echo "nekos-wallpaper: cannot read that picture: ${1:-}" >&2
+    exit 1
+fi
+[ -n "$screens" ] || { echo "nekos-wallpaper: no screen found." >&2; exit 1; }
+for screen in $screens; do
+    base="/backdrop/screen0/monitor$screen/workspace0"
+    xfconf-query -c xfce4-desktop -n -t string -p "$base/last-image" -s "$picture"
+    xfconf-query -c xfce4-desktop -n -t int -p "$base/image-style" -s 5      # fill the screen
+    xfconf-query -c xfce4-desktop -n -t int -p "$base/color-style" -s 0
+done

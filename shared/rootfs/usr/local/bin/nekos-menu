@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """The Nekos app menu: what the fox button on the taskbar opens.
 
-Two groups on the left, so it is clear what is what:
+Groups on the left, so it is clear what is what:
 
     NEKOS        the programs made for Nekos OS, and your favourites
-    LINUX APPS   everything else installed on the PC, by category
+    YOUR APPS    what you installed yourself (App Store, .deb files, apt)
+    LINUX APPS   the Linux programs that come with the system, by category
+
+LINUX APPS is hidden unless "Show Linux apps in the app menu" is turned on
+in Nekos Settings > Desktop: the menu then shows only the Nekos apps and the
+ones you installed. (Which programs count as "come with the system" is
+listed in /etc/nekos/builtin-apps.list.)
 
 Pick a group on the left, scroll its apps on the right, or just start
-typing to search everything.
+typing to search.
 
     nekos-menu                open the menu, or close it if it is open
     nekos-menu --background   start without showing (done at sign-in, so the
@@ -16,6 +22,7 @@ typing to search everything.
 One copy keeps running in the background; starting it again only toggles it.
 Favourites are kept in ~/.config/nekos/menu-favourites (right-click an app).
 """
+import fnmatch
 import getpass
 import os
 import pwd
@@ -36,16 +43,25 @@ try:
 except (ValueError, ImportError):
     GdkX11 = None
 
+import nekos_files as nf  # noqa: E402
 import nekos_ui as ui  # noqa: E402
 from nekos_ui import label  # noqa: E402
 
 WIDTH, HEIGHT = 640, 580
 FAVOURITES_FILE = os.path.join(GLib.get_user_config_dir(), "nekos", "menu-favourites")
 DEFAULT_FAVOURITES = (
-    "chromium.desktop", "nekos-chatgpt.desktop", "nekos-claude.desktop", "nekos-appstore.desktop",
-    "nekos-pc.desktop", "thunar.desktop", "nekos-terminal.desktop",
-    "org.xfce.mousepad.desktop", "libreoffice-writer.desktop", "libreoffice-calc.desktop",
-    "vlc.desktop", "xfce-settings-manager.desktop")
+    "brave-browser.desktop", "nekos-chatgpt.desktop", "nekos-claude.desktop", "nekos-appstore.desktop",
+    "nekos-pc.desktop", "nekos-terminal.desktop", "nekos-settings.desktop", "nekos-taskmanager.desktop",
+    "org.xfce.mousepad.desktop", "libreoffice-writer.desktop", "libreoffice-calc.desktop", "vlc.desktop")
+# Favourites saved by an earlier version name programs that were replaced.
+REPLACED = {"chromium.desktop": "brave-browser.desktop", "thunar.desktop": "nekos-pc.desktop",
+            "xfce4-terminal.desktop": "nekos-terminal.desktop"}
+# The file that says "show the Linux apps too" (the switch in Nekos Settings).
+LINUX_APPS_FLAG = os.path.join(GLib.get_user_config_dir(), "nekos", "menu-linux-apps")
+# The Linux programs that come with the system: launcher names, * for any text.
+BUILTIN_LIST = "/etc/nekos/builtin-apps.list"
+# Part of Nekos OS although their launchers are not named nekos-...
+NEKOS_APPS = {"brave-browser.desktop"}
 
 # Linux app categories: (key, title, icon, desktop-file categories that belong to it).
 # The first match wins, so an app appears in one place.
@@ -76,7 +92,17 @@ SESSION = (("Log out", "system-log-out-symbolic", ["xfce4-session-logout", "--lo
 
 
 def is_nekos(app):
-    return (app.get_id() or "").startswith("nekos-")
+    app_id = app.get_id() or ""
+    return app_id.startswith("nekos-") or app_id in NEKOS_APPS
+
+
+def read_builtin():
+    try:
+        with open(BUILTIN_LIST, encoding="utf-8") as fh:
+            lines = [line.split("#")[0].strip() for line in fh]
+    except OSError:
+        return None
+    return [line for line in lines if line]
 
 
 def category_of(app):
@@ -101,9 +127,12 @@ class Menu(Gtk.Window):
         self.get_style_context().add_class("nk")
         self.get_style_context().add_class("nk-menu")
         ui.apply_css()
+        nf.apply_css()
 
         self.apps = []
         self.sections = {}          # key -> list of apps
+        self.builtin = read_builtin()
+        self.show_linux = os.path.exists(LINUX_APPS_FLAG)
         self.current = "favourites"
         self.hidden_at = 0.0
         self.favourites = self.load_favourites()
@@ -229,8 +258,10 @@ class Menu(Gtk.Window):
 
     def toggle_favourite(self, app):
         app_id = app.get_id()
-        if app_id in self.favourites:
-            self.favourites.remove(app_id)
+        # (a favourite may still be listed under the name of the program this one replaced)
+        names = [app_id] + [old for old, new in REPLACED.items() if new == app_id]
+        if any(name in self.favourites for name in names):
+            self.favourites = [name for name in self.favourites if name not in names]
         else:
             self.favourites.append(app_id)
         self.save_favourites()
@@ -248,13 +279,35 @@ class Menu(Gtk.Window):
         self.build_groups()
         self.show_section(self.current if self.current in self.sections else "favourites")
 
+    def is_builtin(self, app):
+        """A Linux program that came with the system (not one you installed)."""
+        if self.builtin is None:
+            return True         # no list: everything that is not Nekos is "Linux"
+        app_id = app.get_id() or ""
+        return any(fnmatch.fnmatchcase(app_id, pattern) for pattern in self.builtin)
+
     def build_sections(self):
         by_id = {app.get_id(): app for app in self.apps}
+        linux = [app for app in self.apps if not is_nekos(app)]
+        installed = [app for app in linux if not self.is_builtin(app)]
+        # What the menu shows and searches: all of it, or without the Linux
+        # programs that came with the system.
+        self.visible = self.apps if self.show_linux else [app for app in self.apps
+                                                          if is_nekos(app) or app in installed]
+        shown = {app.get_id() for app in self.visible}
+        favourites = []
+        for app_id in self.favourites:
+            if app_id not in by_id:
+                app_id = REPLACED.get(app_id, app_id)
+            if app_id in shown and by_id[app_id] not in favourites:
+                favourites.append(by_id[app_id])
         sections = {"nekos": [app for app in self.apps if is_nekos(app)],
-                    "favourites": [by_id[i] for i in self.favourites if i in by_id],
-                    "all": [app for app in self.apps if not is_nekos(app)]}
-        for app in sections["all"]:
-            sections.setdefault(category_of(app), []).append(app)
+                    "favourites": favourites,
+                    "installed": installed}
+        if self.show_linux:
+            sections["all"] = [app for app in linux if app not in installed]
+            for app in sections["all"]:
+                sections.setdefault(category_of(app), []).append(app)
         self.sections = sections
 
     def build_groups(self):
@@ -263,10 +316,13 @@ class Menu(Gtk.Window):
         titles = {key: (title, icon_name) for key, title, icon_name, _names in CATEGORIES}
         titles[OTHER[0]] = OTHER[1:]
         entries = [("nekos", "Nekos", "nekos-fox", "NEKOS"),
-                   ("favourites", "Favourites", "starred", "NEKOS"),
-                   ("all", "All apps", "view-app-grid-symbolic", "LINUX APPS")]
-        entries += [(key,) + tuple(titles[key]) + ("LINUX APPS",)
-                    for key in CATEGORY_ORDER if self.sections.get(key)]
+                   ("favourites", "Favourites", "starred", "NEKOS")]
+        if self.sections.get("installed"):
+            entries.append(("installed", "Installed apps", "system-software-install", "YOUR APPS"))
+        if self.show_linux:
+            entries.append(("all", "All Linux apps", "view-app-grid-symbolic", "LINUX APPS"))
+            entries += [(key,) + tuple(titles[key]) + ("LINUX APPS",)
+                        for key in CATEGORY_ORDER if self.sections.get(key)]
         for key, title, icon_name, group in entries:
             row = Gtk.ListBoxRow()
             row.key, row.group, row.title = key, group, title
@@ -345,12 +401,17 @@ class Menu(Gtk.Window):
                      app.get_executable(), " ".join(app.get_keywords() or []) if hasattr(app, "get_keywords") else ""]
             return " ".join(p for p in parts if p).lower()
 
-        found = [app for app in self.apps if all(word in text_of(app) for word in words)]
+        matches = [app for app in self.apps if all(word in text_of(app) for word in words)]
+        found = [app for app in matches if app in self.visible]
         # Names that start with what was typed come first.
         found.sort(key=lambda app: (not (app.get_display_name() or "").lower().startswith(words[0]),
                                     (app.get_display_name() or "").lower()))
+        empty = "No app matches that."
+        if len(matches) > len(found):
+            empty += ("\n\nIt is among the Linux apps, which are hidden.\n"
+                      "To show them: Nekos Settings > Desktop >\nShow Linux apps in the app menu.")
         self.groups.unselect_all()
-        self.fill(found, "SEARCH RESULTS", "No app matches that.")
+        self.fill(found, "SEARCH RESULTS", empty)
         first = self.list.get_row_at_index(0)
         if first is not None:
             self.list.select_row(first)
@@ -378,18 +439,15 @@ class Menu(Gtk.Window):
         if row is None:
             return True
         box.select_row(row)
-        menu = Gtk.Menu()
-        start = Gtk.MenuItem(label="Open")
-        start.connect("activate", lambda _i: self.launch(row.app))
-        menu.append(start)
-        favourite = Gtk.MenuItem(label="Remove from Favourites" if row.app.get_id() in self.favourites
-                                 else "Add to Favourites")
-        favourite.connect("activate", lambda _i: self.toggle_favourite(row.app))
-        menu.append(favourite)
-        menu.show_all()
+        listed = row.app in self.sections.get("favourites", [])
+        menu = nf.Menu()
+        menu.item("Open", lambda: self.launch(row.app), icon="document-open")
+        menu.sep()
+        menu.item("Remove from Favourites" if listed else "Add to Favourites",
+                  lambda: self.toggle_favourite(row.app), icon="starred")
         self.menu_open = True
-        menu.connect("deactivate", lambda _m: GLib.timeout_add(150, self.menu_closed))
-        menu.popup_at_pointer(event)
+        menu.menu.connect("deactivate", lambda _m: GLib.timeout_add(150, self.menu_closed))
+        menu.popup(event, box)
         return True
 
     menu_open = False
@@ -413,6 +471,12 @@ class Menu(Gtk.Window):
         self.move(area.x + 2, area.y + area.height - height - 2)
 
     def open(self):
+        # The switch in Nekos Settings may have been used since last time.
+        show_linux = os.path.exists(LINUX_APPS_FLAG)
+        if show_linux != self.show_linux:
+            self.show_linux = show_linux
+            self.build_sections()
+            self.build_groups()
         self.search.set_text("")
         self.show_section("favourites")
         self.place()

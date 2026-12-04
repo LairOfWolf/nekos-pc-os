@@ -12,3 +12,4 @@
 /screenshots  export-ignore
 /docs         export-ignore
 /tools        export-ignore
+*.gpg       binary

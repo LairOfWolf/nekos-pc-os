@@ -173,6 +173,90 @@ if [ ! -e "$conf/claude-launcher-set" ] && command -v xfconf-query >/dev/null 2>
     : > "$conf/claude-launcher-set"
 fi
 
+# The taskbar (0.4.8): pinned apps and open windows share one row of buttons,
+# the dock, like the Windows 7 taskbar. An account whose own taskbar layout
+# is from before still has a button per pinned app and then a list of open
+# windows: swap those for the dock, once. Buttons you added yourself stay. A
+# taskbar without the window list was rearranged by its owner and is left
+# alone.
+if [ ! -e "$conf/dock-set" ] && command -v xfconf-query >/dev/null 2>&1; then
+    pq() { xfconf-query -c xfce4-panel "$@" 2>/dev/null; }
+    copies="${XDG_CONFIG_HOME:-$HOME/.config}/xfce4/panel"
+    dock=""
+    top=0
+    for prop in $(pq -p /plugins -l | grep -E '^/plugins/plugin-[0-9]+$'); do
+        id=${prop##*-}
+        [ "$id" -gt "$top" ] && top=$id
+        [ "$(pq -p "$prop")" = docklike ] && dock=$id
+    done
+    for panel in $(pq -p /panels -l | grep -E '^/panels/panel-[0-9]+/plugin-ids$'); do
+        ids=$(pq -p "$panel" | grep -E '^[0-9]+$')
+        list=""
+        for id in $ids; do
+            [ "$(pq -p "/plugins/plugin-$id")" = tasklist ] && list=$id
+        done
+        [ -n "$list" ] || continue
+        if [ -n "$dock" ] && echo "$ids" | grep -qx "$dock"; then
+            continue
+        fi
+        if [ -z "$dock" ]; then
+            dock=$((top + 1))
+            pq -p "/plugins/plugin-$dock" -n -t string -s docklike
+        fi
+        set --
+        held=""
+        for id in $ids; do
+            kind=$(pq -p "/plugins/plugin-$id")
+            # The line between the pinned apps and the window list goes with
+            # them: a plain separator is held back until what follows is known.
+            if [ -n "$held" ]; then
+                [ "$kind" = tasklist ] || set -- "$@" -t int -s "$held"
+                held=""
+            fi
+            case $kind in
+                tasklist)
+                    set -- "$@" -t int -s "$dock"
+                    continue
+                    ;;
+                separator)
+                    if [ "$(pq -p "/plugins/plugin-$id/style")" = 1 ] \
+                            && [ "$(pq -p "/plugins/plugin-$id/expand")" != true ]; then
+                        held=$id
+                        continue
+                    fi
+                    ;;
+                launcher)
+                    # The button is either named after the app, or is the
+                    # taskbar's own copy of the launcher: then look at what
+                    # the copy starts. The apps that are pinned to the dock
+                    # do not need a button of their own any more.
+                    pinned=0
+                    for item in $(pq -p "/plugins/plugin-$id/items" | grep '\.desktop$'); do
+                        what=$item
+                        if [ -f "$copies/launcher-$id/$item" ]; then
+                            what=$(sed -n 's/^Exec=//p' "$copies/launcher-$id/$item" | head -n 1)
+                        fi
+                        case $what in
+                            chromium*|/usr/bin/chromium*|nekos-chatgpt*|nekos-claude*|nekos-terminal*|nekos-pc*) pinned=1 ;;
+                            thunar*|Thunar*|exo-open*FileManager*|exo-open*WebBrowser*|exo-open*TerminalEmulator*) pinned=1 ;;
+                        esac
+                    done
+                    [ "$pinned" = 1 ] && continue
+                    ;;
+            esac
+            set -- "$@" -t int -s "$id"
+        done
+        [ -n "$held" ] && set -- "$@" -t int -s "$held"
+        pq -p "$panel" -n -a "$@"
+        # Room for the larger buttons.
+        size=${panel%/plugin-ids}/size
+        [ "$(pq -p "$size")" = 44 ] && pq -p "$size" -n -t uint -s 48
+        # The taskbar reads its buttons when it starts: start it again.
+        (sleep 5; xfce4-panel -r >/dev/null 2>&1) &
+    done
+    : > "$conf/dock-set"
+fi
+
 # Neko PC: put its icon on the desktop, once. Delete the icon if you do not
 # want it there; Neko PC stays in the app menu.
 if [ ! -e "$conf/pc-icon-set" ] && [ -r /usr/share/applications/nekos-pc.desktop ]; then

@@ -60,6 +60,49 @@ fi
 apt-get update
 apt-get install -y --no-install-recommends "${PKGS[@]}"
 
+# The web browser: Brave, from Brave's own package source (it is not in
+# Debian). The key that proves its packages are genuine comes with Nekos OS;
+# once Brave is installed its own package keeps that key up to date.
+log "Installing the Brave web browser"
+brave_key=/usr/share/keyrings/brave-browser-archive-keyring.gpg
+brave_list=/etc/apt/sources.list.d/brave-browser-release.sources
+[ -s "$brave_key" ] || install -D -m 644 "$HERE/keys/brave-browser-archive-keyring.gpg" "$brave_key"
+cat > "$brave_list" <<EOF
+Types: deb
+URIs: https://brave-browser-apt-release.s3.brave.com
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: $brave_key
+EOF
+brave_ok=0
+if apt-get update -o Dir::Etc::sourcelist="$brave_list" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 \
+        && apt-get install -y --no-install-recommends brave-browser; then
+    brave_ok=1
+fi
+if [ "$brave_ok" = 1 ]; then
+    # Brave replaces the browser that earlier versions came with. What you had
+    # in that browser (bookmarks, passwords) stays in your home folder, and
+    # Brave offers to bring it across: Settings > Get started > Import.
+    OLD_BROWSER=()
+    for pkg in chromium chromium-sandbox chromium-common chromium-l10n; do
+        if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'ok installed'; then
+            OLD_BROWSER+=("$pkg")
+        fi
+    done
+    if [ ${#OLD_BROWSER[@]} -gt 0 ]; then
+        log "Removing the earlier web browser (Brave takes its place)"
+        apt-get purge -y "${OLD_BROWSER[@]}" || echo "Note: the earlier browser could not be removed now."
+    fi
+    rm -f /etc/chromium.d/nekos-password-store
+    rmdir /etc/chromium.d 2>/dev/null || true
+elif [ "$UPDATE" = 1 ] && command -v chromium >/dev/null 2>&1; then
+    echo "Note: Brave could not be installed now (no network?). The browser you have stays; the next update tries again."
+else
+    echo "The Brave web browser could not be installed." >&2
+    exit 1
+fi
+
 # Flatpak: add the Flathub source so "flatpak install flathub <app>" works.
 # This adds no apps and no store window. Needs the network; skipped quietly
 # without it and retried on the next run.
@@ -160,6 +203,16 @@ while read -r id; do
         rm -f "$over"
     fi
 done < <(read_list "$HERE/menu-hidden.list")
+
+# Brave keeps saved passwords in its own store. (Otherwise it asks for the
+# "keyring" password at its first start on a PC that signs in automatically.)
+# Its launcher is the one place to say so: it has no settings file for this.
+if [ -f /usr/share/applications/brave-browser.desktop ]; then
+    sed -e 's#^\(Exec=/usr/bin/brave-browser-stable\)#\1 --password-store=basic#' \
+        /usr/share/applications/brave-browser.desktop > /usr/local/share/applications/brave-browser.desktop
+else
+    rm -f /usr/local/share/applications/brave-browser.desktop
+fi
 
 # New accounts start with the fox as their picture (sign-in screen and app menu).
 # An account that still has the previous default picture gets the new one; a

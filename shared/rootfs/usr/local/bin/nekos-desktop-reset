@@ -21,7 +21,9 @@ for channel in xfce4-panel xfwm4 xsettings xfce4-desktop xfce4-terminal xfce4-ke
     xfconf-query -c "$channel" -p / -rR >/dev/null 2>&1
 done
 rm -rf "$cfg/xfce4/panel"
-rm -f "$cfg/nekos/wallpaper-set"
+# (the dock's pinned apps are in that folder too; the icon places and sizes of
+# the desktop are in desktop.json)
+rm -f "$cfg/nekos/wallpaper-set" "$cfg/nekos/desktop.json"
 
 nekos-session-init
 (xfce4-panel >/dev/null 2>&1 &)

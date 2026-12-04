@@ -22,10 +22,14 @@ changed.
 
 ## 2. Desktop
 
-- [ ] Bottom taskbar: fox menu button, Chromium, ChatGPT, Claude, Files and Terminal
-      icons, then open-window buttons, tray (network, Bluetooth, volume), clock,
-      Show Desktop at the far right.
-- [ ] The app menu's Favourites list shows **Nekos Settings**.
+- [ ] Bottom taskbar: fox menu button, then Brave, ChatGPT, Claude, Neko PC and
+      Terminal; on the right the tray (network, Bluetooth, volume), clock, and
+      Show Desktop at the far end. Starting an app lights up its button; an
+      app that is not pinned gets a button while it runs.
+- [ ] The desktop shows Neko PC and the Bin, and no Home icon. Right-click
+      the desktop: View, Sort by, Refresh, Paste, New, Personalise.
+- [ ] The app menu lists Nekos apps only. Turn on **Nekos Settings > Desktop >
+      Show Linux apps in the app menu**: the LINUX APPS group appears.
 - [ ] The fox button (or the Windows key) opens the app menu; typing searches.
 - [ ] Alt+Tab switches windows; minimise, maximise and close are at the top
       right of each window; Super+D or the Show Desktop button hides everything.
@@ -44,20 +48,24 @@ changed.
 
 ## 4. Files
 
-- [ ] Open Files. Home, Desktop, Documents, Downloads are in the side pane.
-- [ ] Plug in a USB stick. It appears in the side pane and on the desktop.
-- [ ] Open **Neko PC** (desktop icon). Folders are at the top; under them
-      every drive with a bar and "free of" line. The USB stick is listed;
-      right-click it > Remove safely. On a PC that kept Windows, its drive
-      is listed too.
+- [ ] Open **Neko PC** (desktop icon, taskbar or Windows+E). Folders are at
+      the top; under them every drive with a bar and "free of" line. On a PC
+      that kept Windows, its drive is listed too.
+- [ ] Double-click Downloads: it opens in the same window. Back returns.
+      The side pane lists the folders, the drives and the Bin.
+- [ ] Plug in a USB stick. A small "is plugged in" note appears; no icon
+      appears on the desktop. The stick is listed in Neko PC; right-click
+      it > Remove safely.
 - [ ] Copy a large file to the USB stick. A transfer window with a green
       bar shows the progress, speed and time left.
+- [ ] Delete a file, then double-click the Bin on the desktop: only the
+      deleted file is listed. Restore puts it back.
 - [ ] Press Windows+Shift+S, drag over part of the screen, then paste with
       Ctrl+V into a document or chat. A copy is in Pictures > Screenshots.
 
 ## 5. Change the wallpaper
 
-- [ ] Right-click the desktop > Desktop Settings. Pick another picture
+- [ ] Right-click the desktop > Personalise > Wallpaper > Choose a picture
       (the drawn fox wallpaper is in `/usr/share/backgrounds/nekos`).
 - [ ] Switch back to the one you prefer.
 
@@ -140,11 +148,13 @@ See [UPDATES.md](UPDATES.md). No account or token is needed.
 
 - [ ] Restart from the app menu (power button at the bottom) > Restart.
 - [ ] After signing in again: your wallpaper choice, the app you installed,
-      your Chromium sign-in and any files you saved are still there.
+      your browser sign-in and any files you saved are still there.
+- [ ] In the terminal, the Up arrow brings back the commands typed before
+      the restart.
 
 ## 9. Everyday apps
 
-- [ ] Chromium plays a video with sound (check the taskbar volume icon).
+- [ ] Brave plays a video with sound (check the taskbar volume icon).
 - [ ] LibreOffice Writer and Calc open and save a document in Documents.
 - [ ] A PDF opens in the document viewer; a video file opens in VLC.
 - [ ] Settings (app menu) shows Display, Keyboard, Network (Advanced Network

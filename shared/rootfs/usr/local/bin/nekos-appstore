@@ -17,5 +17,5 @@ fi
 if flatpak info "$APP" >/dev/null 2>&1; then
     exec flatpak run "$APP" "$@"
 fi
-exec xfce4-terminal --disable-server --icon=system-software-install \
+exec nekos-terminal --icon=system-software-install \
     --title "App Store" -x /usr/local/lib/nekos/appstore-install

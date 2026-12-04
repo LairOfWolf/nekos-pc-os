@@ -37,7 +37,7 @@ Apps from outside apt
 
 Shortcuts
   Super (Windows key)  app menu          Ctrl+Alt+T  terminal
-  Super+E  files       Super+D  show desktop        Alt+Tab  switch windows
+  Super+E  Neko PC (files)   Super+D  show desktop  Alt+Tab  switch windows
   Ctrl+Shift+Esc  Task Manager
   Super+Shift+S  picture of part of the screen, copied (paste with Ctrl+V)
 EOF

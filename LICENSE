@@ -37,7 +37,7 @@ To ask for permission, open an issue on the GitHub repository above.
 WHAT THIS DOES NOT COVER
 
 Nekos OS is built on Debian and installs many programs made by other people:
-the Linux kernel, Debian itself, Xfce, Chromium, LibreOffice, VLC, Calamares,
+the Linux kernel, Debian itself, Xfce, Brave, LibreOffice, VLC, Calamares,
 Flatpak, Bazaar and more. Those are not part of what NekoDev owns. Each
 belongs to its own authors and stays under its own licence, and nothing here
 takes away rights those licences give you.

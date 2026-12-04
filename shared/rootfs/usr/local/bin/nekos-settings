@@ -16,7 +16,9 @@ sys.path.insert(0, "/usr/local/lib/nekos")
 import gi  # noqa: E402
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
 import nekos_ui as ui  # noqa: E402
 from nekos_ui import label  # noqa: E402
@@ -27,6 +29,12 @@ UPDATE_TOKEN = "/etc/nekos/update-token"
 UPDATE_WINDOW = "/usr/local/lib/nekos/update-window"
 # The taskbar is panel 1 of the Xfce panel.
 TASKBAR_HIDE = "/panels/panel-1/autohide-behavior"
+# The app menu shows the Linux programs that come with the system only while
+# this file exists (see nekos-menu).
+LINUX_APPS_FLAG = os.path.join(GLib.get_user_config_dir(), "nekos", "menu-linux-apps")
+NEKOS_WALLPAPER = "/usr/share/backgrounds/nekos/nekos-wallpaper.png"
+WALLPAPER_FOLDER = "/usr/share/backgrounds/nekos"
+PICTURE_ENDINGS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 
 PAGES = (("overview", "Overview", "computer"),
          ("updates", "Updates", "view-refresh"),
@@ -39,7 +47,6 @@ PAGES = (("overview", "Overview", "computer"),
 # (title, what it is for, icon, command)
 MORE = (("Display", "Resolution, scaling, second screen", "video-display", ["xfce4-display-settings"]),
         ("Appearance", "Theme, icons, fonts", "preferences-desktop-theme", ["xfce4-appearance-settings"]),
-        ("Wallpaper", "Desktop background and icons", "preferences-desktop-wallpaper", ["xfdesktop-settings"]),
         ("Mouse and Touchpad", "Speed, buttons, pointer size", "input-mouse", ["xfce4-mouse-settings"]),
         ("Keyboard", "Layout and shortcuts", "input-keyboard", ["xfce4-keyboard-settings"]),
         ("Network", "Wi-Fi and wired connections", "network-wired", ["nm-connection-editor"]),
@@ -55,6 +62,127 @@ def out(cmd):
         return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout.strip()
     except OSError:
         return ""
+
+
+def find_pictures():
+    """Pictures to offer as wallpaper: the Nekos ones, then yours (Pictures, Downloads)."""
+    found = []
+
+    def look(folder, depth):
+        try:
+            names = sorted(os.listdir(folder), key=str.lower)
+        except OSError:
+            return
+        for name in names:
+            path = os.path.join(folder, name)
+            if name.startswith("."):
+                continue
+            if os.path.isdir(path):
+                if depth > 0:
+                    look(path, depth - 1)
+            elif name.lower().endswith(PICTURE_ENDINGS) and path not in found and len(found) < 240:
+                found.append(path)
+
+    look(WALLPAPER_FOLDER, 0)
+    for kind, depth in ((GLib.UserDirectory.DIRECTORY_PICTURES, 2), (GLib.UserDirectory.DIRECTORY_DOWNLOAD, 0)):
+        folder = GLib.get_user_special_dir(kind)
+        if folder and folder != GLib.get_home_dir():
+            look(folder, depth)
+    return found
+
+
+class WallpaperPicker(Gtk.Window):
+    """Pick a wallpaper from small previews; a click uses the picture."""
+
+    def __init__(self, parent, chosen):
+        super().__init__(title="Choose a wallpaper", transient_for=parent, modal=True)
+        self.chosen = chosen
+        self.set_default_size(720, 520)
+        self.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        self.get_style_context().add_class("nk")
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(outer)
+        head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        head.set_border_width(18)
+        head.pack_start(label("Choose a wallpaper", "nk-title"), False, False, 0)
+        head.pack_start(label("Click a picture to use it. Yours are taken from Pictures and Downloads.",
+                              "nk-dim", "nk-small"), False, False, 0)
+        outer.pack_start(head, False, False, 0)
+
+        self.grid = Gtk.FlowBox()
+        self.grid.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.grid.set_max_children_per_line(6)
+        self.grid.set_min_children_per_line(2)
+        self.grid.set_row_spacing(10)
+        self.grid.set_column_spacing(10)
+        self.grid.set_homogeneous(True)
+        self.grid.set_valign(Gtk.Align.START)
+        self.grid.set_border_width(14)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.add(self.grid)
+        outer.pack_start(scroller, True, True, 0)
+        outer.pack_start(Gtk.Separator(), False, False, 0)
+
+        bottom = Gtk.Box(spacing=10)
+        bottom.set_border_width(12)
+        bottom.pack_start(ui.button("Another picture...", "nk-btn", handler=self.on_browse,
+                                    tooltip="Pick a picture from any folder"), False, False, 0)
+        bottom.pack_end(ui.button("Cancel", "nk-btn", handler=lambda _b: self.destroy()), False, False, 0)
+        outer.pack_start(bottom, False, False, 0)
+        self.connect("key-press-event",
+                     lambda _w, event: event.keyval == Gdk.KEY_Escape and (self.destroy() or True))
+        outer.show_all()
+
+        # The previews are made one at a time, so the window opens at once.
+        self.todo = iter(find_pictures())
+        GLib.idle_add(self.add_next)
+
+    def add_next(self):
+        path = next(self.todo, None)
+        if path is None or not self.get_visible():
+            return False
+        try:
+            small = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 200, 112, True)
+        except GLib.Error:
+            return True
+        button = Gtk.Button()
+        button.get_style_context().add_class("nk-tile")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        picture = Gtk.Image.new_from_pixbuf(small)
+        picture.set_size_request(200, 112)
+        box.pack_start(picture, False, False, 0)
+        name = {NEKOS_WALLPAPER: "Nekos wallpaper",
+                WALLPAPER_FOLDER + "/nekos-fox.png": "Nekos fox"}.get(path, os.path.basename(path))
+        box.pack_start(label(name, "nk-small", xalign=0.5, ellipsize=True), False, False, 0)
+        button.add(box)
+        button.set_tooltip_text(path)
+        button.connect("clicked", lambda _b: self.use(path))
+        button.show_all()
+        self.grid.add(button)
+        return True
+
+    def use(self, path):
+        self.chosen(path)
+        self.destroy()
+
+    def on_browse(self, _button):
+        chooser = Gtk.FileChooserDialog(title="Choose a picture", transient_for=self,
+                                        action=Gtk.FileChooserAction.OPEN)
+        chooser.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Use this picture", Gtk.ResponseType.OK)
+        chooser.set_default_response(Gtk.ResponseType.OK)
+        chooser.set_default_size(760, 520)
+        pictures = Gtk.FileFilter()
+        pictures.set_name("Pictures")
+        pictures.add_pixbuf_formats()
+        chooser.add_filter(pictures)
+        folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+        if folder and os.path.isdir(folder):
+            chooser.set_current_folder(folder)
+        path = chooser.get_filename() if chooser.run() == Gtk.ResponseType.OK else None
+        chooser.destroy()
+        if path:
+            self.use(path)
 
 
 def read_kv(path):
@@ -453,8 +581,7 @@ class Settings(Gtk.Window):
         """Open a terminal window for an update action; refresh when it closes."""
         try:
             proc = Gio.Subprocess.new(
-                ["xfce4-terminal", "--disable-server", "--icon=nekos-terminal",
-                 "--title", title, "-x", UPDATE_WINDOW] + args,
+                ["nekos-terminal", "--title", title, "-x", UPDATE_WINDOW] + args,
                 Gio.SubprocessFlags.NONE)
         except GLib.Error:
             return
@@ -514,6 +641,11 @@ class Settings(Gtk.Window):
             card, "Hide the taskbar automatically",
             "It slides away, and comes back when the mouse touches the bottom of the screen.",
             out(["xfconf-query", "-c", "xfce4-panel", "-p", TASKBAR_HIDE]) == "2", self.on_hide_taskbar, first=True)
+        self.linux_apps = self.option(
+            card, "Show Linux apps in the app menu",
+            "Off: the menu lists the Nekos apps and the apps you installed. On: it also lists the "
+            "Linux programs that come with the system (office, media player, system tools).",
+            os.path.exists(LINUX_APPS_FLAG), self.on_linux_apps)
         self.chatgpt = self.option(
             card, "Open ChatGPT when I sign in",
             "Starts the ChatGPT window automatically after sign-in.",
@@ -526,6 +658,20 @@ class Settings(Gtk.Window):
             card, "Show the welcome header in new terminals",
             "The small Nekos OS banner with the version number.",
             out(["nekos-header", "status"]) == "on", self.on_header)
+
+        wall = self.card(box)
+        row = Gtk.Box(spacing=10)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        text.pack_start(label("Wallpaper", "nk-head"), False, False, 0)
+        self.wallpaper_note = label(self.wallpaper_text(), "nk-dim", "nk-small", ellipsize=True)
+        text.pack_start(self.wallpaper_note, False, False, 0)
+        row.pack_start(text, True, True, 0)
+        for title, style, handler in (("Nekos wallpaper", "nk-btn", self.on_wallpaper_default),
+                                      ("Choose a picture...", "nk-primary", self.on_wallpaper_choose)):
+            button = ui.button(title, style, handler=handler)
+            button.set_valign(Gtk.Align.CENTER)
+            row.pack_end(button, False, False, 0)
+        wall.pack_start(row, False, False, 0)
 
         reset = self.card(box)
         row = Gtk.Box(spacing=16)
@@ -546,6 +692,36 @@ class Settings(Gtk.Window):
         subprocess.run(["xfconf-query", "-c", "xfce4-panel", "-p", TASKBAR_HIDE, "-n", "-t", "uint",
                         "-s", "2" if state else "0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return False
+
+    def on_linux_apps(self, _switch, state):
+        # The app menu looks for this file each time it opens.
+        try:
+            if state:
+                os.makedirs(os.path.dirname(LINUX_APPS_FLAG), exist_ok=True)
+                with open(LINUX_APPS_FLAG, "w", encoding="utf-8") as fh:
+                    fh.write("The app menu also shows the Linux apps (Nekos Settings > Desktop).\n")
+            elif os.path.exists(LINUX_APPS_FLAG):
+                os.remove(LINUX_APPS_FLAG)
+        except OSError:
+            pass
+        return False
+
+    # --- wallpaper (kept per screen; nekos-wallpaper sets it on all of them) ---
+    def wallpaper_text(self):
+        path = out(["nekos-wallpaper", "--show"])
+        if not path or path == NEKOS_WALLPAPER:
+            return "The Nekos wallpaper"
+        return "Your picture: " + os.path.basename(path)
+
+    def set_wallpaper(self, path):
+        subprocess.run(["nekos-wallpaper", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.wallpaper_note.set_text(self.wallpaper_text())
+
+    def on_wallpaper_default(self, _button):
+        self.set_wallpaper("--default")
+
+    def on_wallpaper_choose(self, _button):
+        WallpaperPicker(self, self.set_wallpaper).show()
 
     def on_chatgpt(self, _switch, state):
         subprocess.run(["nekos-chatgpt-autostart", "on" if state else "off"], stdout=subprocess.DEVNULL)
@@ -650,8 +826,7 @@ class Settings(Gtk.Window):
         """The driver steps run in a terminal window, where their questions can be answered."""
         script = "sudo nekos-nvidia %s; printf '\\nPress Enter to close this window.'; read -r _" % command
         try:
-            subprocess.Popen(["xfce4-terminal", "--disable-server", "--icon=nekos-terminal",
-                              "--title", "Graphics driver", "-x", "sh", "-c", script])
+            subprocess.Popen(["nekos-terminal", "--title", "Graphics driver", "-x", "sh", "-c", script])
         except OSError:
             pass
 

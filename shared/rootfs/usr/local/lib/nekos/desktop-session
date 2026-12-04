@@ -1,0 +1,22 @@
+#!/bin/sh
+# Started by the desktop session in place of the plain Xfce desktop (see
+# /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml).
+#
+# Runs the Nekos desktop (wallpaper, icons, right-click menu, the "plugged in"
+# pop-up). If it stops by accident it is started again. If it cannot be kept
+# running, the plain Xfce desktop takes over, so there is always a wallpaper
+# and a way to work.
+fails=0
+while [ "$fails" -lt 3 ]; do
+    began=$(date +%s)
+    /usr/local/bin/nekos-desktop
+    [ $? -eq 0 ] && exit 0                      # it was asked to stop
+    xset q >/dev/null 2>&1 || exit 0            # the session itself has ended (sign-out)
+    if [ $(( $(date +%s) - began )) -gt 120 ]; then
+        fails=0                                 # it had been running fine: a one-off
+    else
+        fails=$((fails + 1))
+    fi
+    sleep 1
+done
+exec xfdesktop

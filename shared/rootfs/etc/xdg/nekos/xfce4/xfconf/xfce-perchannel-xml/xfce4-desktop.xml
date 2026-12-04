@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Nekos OS desktop defaults: Home, Rubbish Bin and plugged-in drives on the desktop
-     (not the PC's own internal partitions).
-     The wallpaper itself is applied per monitor by nekos-session-init. -->
+<!-- Nekos OS runs its own desktop (nekos-desktop), which reads the wallpaper
+     from this channel; nekos-session-init applies the wallpaper per monitor.
+
+     The icon settings below are for the plain Xfce desktop, which only runs
+     if the Nekos one cannot: the Bin, and nothing for Home or for drives
+     (drives are in Neko PC). -->
 <channel name="xfce4-desktop" version="1.0">
   <property name="desktop-icons" type="empty">
     <property name="style" type="int" value="2"/>
     <property name="icon-size" type="uint" value="48"/>
     <property name="tooltip-size" type="double" value="64"/>
     <property name="file-icons" type="empty">
-      <property name="show-home" type="bool" value="true"/>
+      <property name="show-home" type="bool" value="false"/>
       <property name="show-filesystem" type="bool" value="false"/>
       <property name="show-trash" type="bool" value="true"/>
-      <property name="show-removable" type="bool" value="true"/>
-      <!-- Only drives you plug in get a desktop icon. Partitions on the PC's own
-           disks (Windows on a dual-boot PC, recovery partitions) do not; they
-           are still listed in the file manager's side pane. -->
-      <property name="show-device-removable" type="bool" value="true"/>
+      <property name="show-removable" type="bool" value="false"/>
+      <property name="show-device-removable" type="bool" value="false"/>
       <property name="show-device-fixed" type="bool" value="false"/>
     </property>
   </property>

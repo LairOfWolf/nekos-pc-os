@@ -1,5 +1,657 @@
-#!/bin/sh
-# Nekos OS Terminal: Xfce Terminal with the Nekos fox icon.
-# Colours, font and size come from the "xfce4-terminal" settings channel
-# (defaults in /etc/xdg/nekos, per-user changes via Edit > Preferences).
-exec xfce4-terminal --icon=nekos-terminal "$@"
+#!/usr/bin/env python3
+"""Nekos OS Terminal: the command line, in the Nekos look.
+
+    nekos-terminal                          a new terminal window
+    nekos-terminal --working-directory DIR  start in that folder
+    nekos-terminal --title "Text" -x CMD [ARGS...]
+                                            run a command in a window of its own
+    nekos-terminal -e "CMD ARGS"            the same, the command as one text
+    nekos-terminal --hold ...               keep the window open when the command ends
+
+In the window:
+    Ctrl+Shift+C / Ctrl+Shift+V   copy / paste          (also on right-click)
+    Ctrl+Shift+T / Ctrl+Shift+N   new tab / new window
+    Ctrl+Shift+W                  close the tab
+    Ctrl+PageUp / Ctrl+PageDown   previous / next tab
+    Ctrl+Shift+F                  find text in what is on screen and above
+    Ctrl++  Ctrl+-  Ctrl+0        larger / smaller / normal text
+    F11                           full screen
+    Ctrl+click on a web address   open it
+
+The commands you typed are remembered, also after a restart or shutdown:
+press the Up arrow, or Ctrl+R to search them. (That is done by the shell,
+see /etc/nekos/bashrc; the list is ~/.bash_history.)
+
+The text size and window size you last used are kept in
+~/.config/nekos/terminal.json.
+"""
+import json
+import os
+import pwd
+import shlex
+import sys
+import warnings
+
+sys.path.insert(0, "/usr/local/lib/nekos")
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+try:
+    gi.require_version("Vte", "2.91")
+    from gi.repository import Vte  # noqa: E402
+except (ValueError, ImportError):
+    # The terminal part is missing: use the spare terminal instead.
+    spare = ["xfce4-terminal", "--icon=nekos-terminal"] + sys.argv[1:]
+    try:
+        os.execvp(spare[0], spare)
+    except OSError:
+        sys.exit("nekos-terminal: the terminal part (gir1.2-vte-2.91) is not installed.")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+import nekos_files as nf  # noqa: E402
+import nekos_ui as ui  # noqa: E402
+
+# (the terminal part still offers its older way of reading the window title)
+warnings.filterwarnings("ignore", category=DeprecationWarning)
+
+CONFIG = os.path.join(GLib.get_user_config_dir(), "nekos", "terminal.json")
+FONT = "JetBrains Mono 11"
+COLUMNS, ROWS = 112, 30
+FOREGROUND, BACKGROUND = "#d7e3f7", "#0b1220"
+CURSOR = "#ff4f6d"
+# black, red, green, yellow, blue, magenta, cyan, white, then the bright set
+PALETTE = ("#18202f", "#ff4f6d", "#4be3a4", "#ffc145", "#58a6ff", "#c58bff", "#2fd9e6", "#c5d1e6",
+           "#46557a", "#ff7a90", "#7df0c0", "#ffd77a", "#8cc4ff", "#dab2ff", "#7beaf2", "#f3f7ff")
+LINK = r"(?:https?|ftp)://[\w\-.~:/?#\[\]@!$&'()*+,;=%]+[\w\-~/#@$&*+=%]"
+PCRE2_CASELESS, PCRE2_MULTILINE = 0x00000008, 0x00000400
+
+CSS = b"""
+window.nk-term { background-color: #0b1220; }
+.nk-term vte-terminal { padding: 6px 4px 6px 8px; }
+.nk-term notebook, .nk-term notebook stack { background-color: #0b1220; border: none; }
+.nk-term notebook header { background-color: #0e1629; border: none; border-bottom: 1px solid #1c2a45;
+    padding: 0; margin: 0; }
+.nk-term notebook header tabs { margin: 0; padding: 0; }
+.nk-term notebook tab { background-image: none; background-color: transparent; color: #8fa3c4;
+    border: none; border-radius: 0; box-shadow: none; padding: 5px 6px 5px 12px; margin: 0;
+    border-bottom: 2px solid transparent; min-height: 0; }
+.nk-term notebook tab:hover { background-color: rgba(255, 255, 255, 0.05); color: #d7e3f7; }
+.nk-term notebook tab:checked { background-color: #14203a; color: #ffffff; border-bottom-color: #2fd9e6; }
+.nk-term notebook tab label { color: inherit; text-shadow: none; }
+.nk-term notebook tab button, .nk-term .nk-term-add { background-image: none; background-color: transparent;
+    border: none; box-shadow: none; padding: 2px; margin: 0 0 0 4px; min-height: 0; min-width: 0;
+    color: #8fa3c4; border-radius: 3px; }
+.nk-term notebook tab button:hover, .nk-term .nk-term-add:hover { background-color: rgba(255, 255, 255, 0.14);
+    color: #ffffff; }
+.nk-term .nk-term-add { padding: 4px 8px; margin: 0 4px; }
+.nk-term scrollbar, .nk-term scrollbar trough { background-color: #0b1220; background-image: none;
+    border: none; box-shadow: none; }
+.nk-term scrollbar slider { background-color: #2a3b5c; background-image: none; box-shadow: none;
+    border: 3px solid #0b1220; border-radius: 7px; min-width: 6px; min-height: 30px; margin: 0; }
+.nk-term scrollbar slider:hover, .nk-term scrollbar slider:active { background-color: #3d5584;
+    background-image: none; }
+.nk-term .nk-term-find { background-color: #0e1629; border-top: 1px solid #1c2a45; padding: 6px 8px; }
+"""
+
+
+def rgba(text):
+    colour = Gdk.RGBA()
+    colour.parse(text)
+    return colour
+
+
+def load_config():
+    try:
+        with open(CONFIG, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config(data):
+    try:
+        os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+        with open(CONFIG, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=1)
+    except OSError:
+        pass
+
+
+def user_shell():
+    try:
+        shell = pwd.getpwuid(os.getuid()).pw_shell
+    except KeyError:
+        shell = ""
+    return shell if shell and os.access(shell, os.X_OK) else "/bin/bash"
+
+
+class Tab(Gtk.Box):
+    """One terminal: the text area and its scrollbar."""
+
+    def __init__(self, window, command=None, folder=None, hold=False):
+        super().__init__()
+        self.window = window
+        self.command = command
+        self.hold = hold
+        self.pid = None
+        self.done = False
+        self.title = "Terminal"
+
+        term = self.term = Vte.Terminal()
+        term.set_size(window.columns, window.rows)
+        term.set_font(Pango.FontDescription(FONT))
+        term.set_font_scale(window.scale)
+        term.set_colors(rgba(FOREGROUND), rgba(BACKGROUND), [rgba(colour) for colour in PALETTE])
+        term.set_color_cursor(rgba(CURSOR))
+        term.set_color_cursor_foreground(rgba(BACKGROUND))
+        term.set_color_highlight(rgba("#2fd9e6"))
+        term.set_color_highlight_foreground(rgba(BACKGROUND))
+        term.set_cursor_shape(Vte.CursorShape.IBEAM)
+        term.set_cursor_blink_mode(Vte.CursorBlinkMode.ON)
+        term.set_scrollback_lines(10000)
+        term.set_scroll_on_keystroke(True)
+        term.set_scroll_on_output(False)
+        term.set_audible_bell(False)
+        term.set_mouse_autohide(True)
+        term.set_allow_hyperlink(True)
+        term.set_bold_is_bright(False)
+        term.set_word_char_exceptions("-,./?%&#:_=+@~")
+        try:
+            self.link_tag = term.match_add_regex(Vte.Regex.new_for_match(LINK, -1, PCRE2_MULTILINE), 0)
+            term.match_set_cursor_name(self.link_tag, "pointer")
+        except GLib.Error:
+            self.link_tag = None
+        term.connect("child-exited", self.on_exit)
+        term.connect("window-title-changed", self.on_title)
+        term.connect("button-press-event", self.on_button)
+        term.connect("key-press-event", window.on_key)
+        # Dropping files on the terminal types their names.
+        term.drag_dest_set(Gtk.DestDefaults.ALL, [], Gdk.DragAction.COPY)
+        term.drag_dest_add_uri_targets()
+        term.connect("drag-data-received", self.on_drop)
+
+        self.pack_start(term, True, True, 0)
+        self.pack_start(Gtk.Scrollbar(orientation=Gtk.Orientation.VERTICAL,
+                                      adjustment=term.get_vadjustment()), False, False, 0)
+        self.start(folder)
+
+    # --- the program inside ---------------------------------------------------
+    def start(self, folder):
+        if not folder or not os.path.isdir(folder):
+            folder = os.getcwd() if os.path.isdir(os.getcwd()) else GLib.get_home_dir()
+        argv = self.command or [user_shell()]
+        environment = dict(os.environ, TERM="xterm-256color", COLORTERM="truecolor")
+        for name in ("DESKTOP_STARTUP_ID", "WINDOWID"):
+            environment.pop(name, None)
+        envv = ["%s=%s" % pair for pair in environment.items()]
+        self.term.spawn_async(Vte.PtyFlags.DEFAULT, folder, argv, envv, GLib.SpawnFlags.SEARCH_PATH,
+                              None, None, -1, None, self.on_started)
+
+    def on_started(self, _term, pid, error, *_more):
+        if error is not None or pid is None or pid < 0:
+            self.done = True
+            what = " ".join(self.command) if self.command else user_shell()
+            reason = error.message if error is not None else "it did not start"
+            self.say("Could not start %s: %s" % (what, reason))
+            return
+        self.pid = pid
+
+    def say(self, text):
+        self.term.feed(("\r\n\x1b[38;2;143;163;196m%s\x1b[0m\r\n" % text).encode())
+
+    def on_exit(self, _term, _status):
+        self.done = True
+        self.pid = None
+        if self.hold:
+            self.say("Finished. You can close this window.")
+        else:
+            self.window.remove_tab(self)
+
+    def busy(self):
+        """The name of what is still running in this tab, or None."""
+        if self.done or self.pid is None:
+            return None
+        if self.command:
+            return os.path.basename(self.command[0])
+        try:
+            front = os.tcgetpgrp(self.term.get_pty().get_fd())
+        except (OSError, AttributeError):
+            return None
+        if front in (self.pid, -1, 0):
+            return None
+        try:
+            with open("/proc/%d/comm" % front, encoding="utf-8") as fh:
+                return fh.read().strip() or "a program"
+        except OSError:
+            return "a program"
+
+    def folder(self):
+        """The folder the shell is in now (new tabs start there)."""
+        try:
+            return os.readlink("/proc/%d/cwd" % self.pid) if self.pid else None
+        except OSError:
+            return None
+
+    # --- titles, links, the menu ------------------------------------------------
+    def on_title(self, term):
+        self.title = term.get_window_title() or "Terminal"
+        self.window.titles_changed(self)
+
+    def link_at(self, event):
+        try:
+            link = self.term.hyperlink_check_event(event)
+            if not link and self.link_tag is not None:
+                link, _tag = self.term.match_check_event(event)
+        except (AttributeError, TypeError):
+            link = None
+        return link or None
+
+    def on_button(self, term, event):
+        if event.type != Gdk.EventType.BUTTON_PRESS:
+            return False
+        link = self.link_at(event)
+        if event.button == 1 and link and event.state & Gdk.ModifierType.CONTROL_MASK:
+            self.window.open_link(link)
+            return True
+        if event.button != 3 or event.state & Gdk.ModifierType.SHIFT_MASK:
+            return False        # (Shift+right-click goes to a program that uses the mouse)
+        term.grab_focus()
+        window = self.window
+        menu = nf.Menu()
+        if link:
+            menu.item("Open link", lambda: window.open_link(link), icon="web-browser")
+            menu.item("Copy link address", lambda: window.copy_text(link), icon="edit-copy")
+            menu.sep()
+        menu.item("Copy", self.copy, icon="edit-copy", enabled=term.get_has_selection())
+        menu.item("Paste", self.paste, icon="edit-paste")
+        menu.item("Select all", term.select_all, icon="edit-select-all")
+        menu.sep()
+        menu.item("New tab", window.new_tab, icon="tab-new")
+        menu.item("New window", window.new_window, icon="window-new")
+        menu.sep()
+        menu.item("Find...", window.show_find, icon="edit-find")
+        menu.item("Clear", self.clear, icon="edit-clear")
+        menu.sep()
+        size = menu.sub("Text size", icon="zoom-in")
+        size.item("Larger", lambda: window.zoom(1.1))
+        size.item("Smaller", lambda: window.zoom(1 / 1.1))
+        size.item("Normal", lambda: window.zoom(None))
+        menu.item("Leave full screen" if window.is_full else "Full screen", window.toggle_full,
+                  icon="view-fullscreen")
+        menu.sep()
+        menu.item("Close tab", lambda: window.close_tab(self), icon="window-close")
+        menu.popup(event)       # (not tied to the terminal: it would take over its font)
+        return True
+
+    def copy(self):
+        self.term.copy_clipboard_format(Vte.Format.TEXT)
+
+    def paste(self):
+        self.term.paste_clipboard()
+
+    def clear(self):
+        """Wipe the screen and what scrolled away; the command line stays."""
+        self.term.reset(True, True)
+        if not self.command:
+            self.term.feed_child(b"\x0c")       # Ctrl+L: the shell draws its prompt again
+
+    def on_drop(self, _term, context, _x, _y, data, _info, stamp):
+        names = [Gio.File.new_for_uri(uri).get_path() or uri for uri in (data.get_uris() or [])]
+        if names:
+            self.term.feed_child((" ".join(shlex.quote(name) for name in names) + " ").encode())
+        Gtk.drag_finish(context, bool(names), False, stamp)
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app, options):
+        super().__init__(application=app)
+        self.app = app
+        self.options = options
+        self.fixed_title = options.get("title")
+        config = load_config()
+        self.scale = min(3.0, max(0.5, float(config.get("scale", 1.0) or 1.0)))
+        self.columns = min(400, max(40, int(config.get("columns", COLUMNS) or COLUMNS)))
+        self.rows = min(200, max(10, int(config.get("rows", ROWS) or ROWS)))
+        if options.get("columns"):
+            self.columns, self.rows = options["columns"], options["rows"]
+        self.is_full = False
+        self.closing = False
+
+        self.set_title(self.fixed_title or "Nekos OS Terminal")
+        self.set_icon_name(options.get("icon") or "nekos-terminal")
+        self.get_style_context().add_class("nk")
+        self.get_style_context().add_class("nk-term")
+        ui.apply_css()
+        nf.apply_css()
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(box)
+        self.book = Gtk.Notebook()
+        self.book.set_show_border(False)
+        self.book.set_scrollable(True)
+        self.book.set_show_tabs(False)
+        self.book.connect("switch-page", self.on_switch)
+        add = Gtk.Button()
+        add.add(Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.MENU))
+        add.get_style_context().add_class("nk-term-add")
+        add.set_tooltip_text("New tab (Ctrl+Shift+T)")
+        add.set_focus_on_click(False)
+        add.connect("clicked", lambda _b: self.new_tab())
+        add.show_all()
+        self.book.set_action_widget(add, Gtk.PackType.END)
+        box.pack_start(self.book, True, True, 0)
+
+        # --- find ---------------------------------------------------------------
+        self.find_bar = Gtk.Revealer()
+        row = Gtk.Box(spacing=6)
+        row.get_style_context().add_class("nk-term-find")
+        self.find_entry = Gtk.SearchEntry()
+        self.find_entry.set_placeholder_text("Find text")
+        self.find_entry.set_width_chars(34)
+        self.find_entry.connect("search-changed", self.on_find_changed)
+        self.find_entry.connect("activate", lambda _e: self.find(False))
+        self.find_entry.connect("key-press-event", self.on_find_key)
+        row.pack_start(self.find_entry, False, False, 0)
+        row.pack_start(ui.button("Previous", "nk-btn", handler=lambda _b: self.find(False)), False, False, 0)
+        row.pack_start(ui.button("Next", "nk-btn", handler=lambda _b: self.find(True)), False, False, 0)
+        self.find_note = ui.label("", "nk-dim", "nk-small")
+        row.pack_start(self.find_note, False, False, 6)
+        row.pack_end(ui.button("Close", "nk-flat", handler=lambda _b: self.hide_find()), False, False, 0)
+        self.find_bar.add(row)
+        box.pack_start(self.find_bar, False, False, 0)
+
+        self.connect("delete-event", self.on_delete)
+        self.connect("window-state-event", self.on_state)
+        box.show_all()
+        self.new_tab(command=options.get("command"), folder=options.get("folder"),
+                     hold=options.get("hold", False))
+        if options.get("maximize"):
+            self.maximize()
+
+    # --- tabs -------------------------------------------------------------------
+    def tabs(self):
+        return [self.book.get_nth_page(i) for i in range(self.book.get_n_pages())]
+
+    def current(self):
+        page = self.book.get_current_page()
+        return self.book.get_nth_page(page) if page >= 0 else None
+
+    def new_tab(self, command=None, folder=None, hold=False):
+        current = self.current()
+        if folder is None and current is not None:
+            folder = current.folder()
+        tab = Tab(self, command=command, folder=folder, hold=hold)
+        head = Gtk.Box(spacing=2)
+        tab.head = ui.label(tab.title, ellipsize=True)
+        tab.head.set_width_chars(16)
+        tab.head.set_max_width_chars(22)
+        head.pack_start(tab.head, True, True, 0)
+        close = Gtk.Button()
+        close.add(Gtk.Image.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU))
+        close.set_focus_on_click(False)
+        close.set_tooltip_text("Close tab (Ctrl+Shift+W)")
+        close.connect("clicked", lambda _b: self.close_tab(tab))
+        head.pack_start(close, False, False, 0)
+        head.show_all()
+        tab.show_all()
+        index = self.book.append_page(tab, head)
+        self.book.set_tab_reorderable(tab, True)
+        self.book.set_show_tabs(self.book.get_n_pages() > 1)
+        self.book.set_current_page(index)
+        tab.term.grab_focus()
+        return tab
+
+    def new_window(self):
+        current = self.current()
+        self.app.open_window({"folder": current.folder() if current else None})
+
+    def close_tab(self, tab):
+        running = tab.busy()
+        if running and not nf.confirm(
+                self, "Close this tab?",
+                "%s is still running in it. Closing the tab stops it." % running,
+                yes="Close tab", danger=True):
+            return
+        self.remove_tab(tab)
+
+    def remove_tab(self, tab):
+        index = self.book.page_num(tab)
+        if index < 0:
+            return
+        self.book.remove_page(index)
+        tab.destroy()
+        count = self.book.get_n_pages()
+        if count == 0:
+            if not self.closing:
+                self.closing = True
+                self.remember()
+                self.destroy()
+            return
+        self.book.set_show_tabs(count > 1)
+        current = self.current()
+        if current is not None:
+            current.term.grab_focus()
+
+    def on_switch(self, _book, tab, _index):
+        self.titles_changed(tab, switched=True)
+        GLib.idle_add(lambda: tab.term.grab_focus() and False)
+
+    def titles_changed(self, tab, switched=False):
+        if hasattr(tab, "head"):
+            tab.head.set_text(tab.title)
+            tab.head.set_tooltip_text(tab.title)
+        if not self.fixed_title and (switched or tab is self.current()):
+            self.set_title(tab.title if tab.title != "Terminal" else "Nekos OS Terminal")
+
+    # --- closing ----------------------------------------------------------------
+    def on_delete(self, *_args):
+        running = [name for name in (tab.busy() for tab in self.tabs()) if name]
+        if running:
+            what = running[0] if len(running) == 1 else "%d programs" % len(running)
+            verb = "is" if len(running) == 1 else "are"
+            if not nf.confirm(self, "Close the terminal?",
+                              "%s %s still running in it. Closing the window stops %s."
+                              % (what, verb, "it" if len(running) == 1 else "them"),
+                              yes="Close", danger=True):
+                return True
+        self.closing = True
+        self.remember()
+        return False
+
+    def remember(self):
+        tab = self.current()
+        if tab is None or self.is_full or self.is_maximized() or self.options.get("command"):
+            data = load_config()
+            data["scale"] = round(self.scale, 3)
+        else:
+            data = dict(load_config(), scale=round(self.scale, 3),
+                        columns=tab.term.get_column_count(), rows=tab.term.get_row_count())
+        save_config(data)
+
+    # --- actions ----------------------------------------------------------------
+    def zoom(self, factor):
+        self.scale = 1.0 if factor is None else min(3.0, max(0.5, self.scale * factor))
+        for tab in self.tabs():
+            tab.term.set_font_scale(self.scale)
+
+    def toggle_full(self):
+        if self.is_full:
+            self.unfullscreen()
+        else:
+            self.fullscreen()
+
+    def on_state(self, _window, event):
+        self.is_full = bool(event.new_window_state & Gdk.WindowState.FULLSCREEN)
+        return False
+
+    def open_link(self, link):
+        try:
+            Gio.AppInfo.launch_default_for_uri(link, Gdk.Display.get_default().get_app_launch_context())
+        except GLib.Error:
+            pass
+
+    def copy_text(self, text):
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1)
+
+    # --- find -------------------------------------------------------------------
+    def show_find(self):
+        self.find_bar.set_reveal_child(True)
+        self.find_note.set_text("")
+        self.find_entry.grab_focus()
+        self.find_entry.select_region(0, -1)
+
+    def hide_find(self):
+        self.find_bar.set_reveal_child(False)
+        tab = self.current()
+        if tab is not None:
+            tab.term.search_set_regex(None, 0)
+            tab.term.unselect_all()
+            tab.term.grab_focus()
+
+    def on_find_changed(self, entry):
+        tab = self.current()
+        if tab is None:
+            return
+        text = entry.get_text()
+        self.find_note.set_text("")
+        if not text:
+            tab.term.search_set_regex(None, 0)
+            return
+        try:
+            regex = Vte.Regex.new_for_search(GLib.Regex.escape_string(text, -1), -1,
+                                             PCRE2_MULTILINE | PCRE2_CASELESS)
+        except GLib.Error:
+            return
+        tab.term.search_set_regex(regex, 0)
+        tab.term.search_set_wrap_around(True)
+        self.find(False)
+
+    def find(self, forward):
+        tab = self.current()
+        if tab is None or not self.find_entry.get_text():
+            return
+        found = tab.term.search_find_next() if forward else tab.term.search_find_previous()
+        self.find_note.set_text("" if found else "Not found")
+
+    def on_find_key(self, _entry, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.hide_find()
+            return True
+        if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and event.state & Gdk.ModifierType.SHIFT_MASK:
+            self.find(True)
+            return True
+        return False
+
+    # --- keys -------------------------------------------------------------------
+    def on_key(self, _term, event):
+        state = event.state & Gtk.accelerator_get_default_mod_mask()
+        key = Gdk.keyval_to_lower(event.keyval)
+        control, shift = Gdk.ModifierType.CONTROL_MASK, Gdk.ModifierType.SHIFT_MASK
+        tab = self.current()
+        if tab is None:
+            return False
+        if state == control | shift:
+            actions = {Gdk.KEY_c: tab.copy, Gdk.KEY_v: tab.paste, Gdk.KEY_t: self.new_tab,
+                       Gdk.KEY_n: self.new_window, Gdk.KEY_w: lambda: self.close_tab(tab),
+                       Gdk.KEY_f: self.show_find, Gdk.KEY_a: tab.term.select_all,
+                       Gdk.KEY_plus: lambda: self.zoom(1.1)}
+            if key in actions:
+                actions[key]()
+                return True
+        if state == control:
+            if key in (Gdk.KEY_plus, Gdk.KEY_equal, Gdk.KEY_KP_Add):
+                self.zoom(1.1)
+            elif key in (Gdk.KEY_minus, Gdk.KEY_KP_Subtract):
+                self.zoom(1 / 1.1)
+            elif key in (Gdk.KEY_0, Gdk.KEY_KP_0):
+                self.zoom(None)
+            elif key == Gdk.KEY_Page_Up:
+                self.book.prev_page()
+            elif key == Gdk.KEY_Page_Down:
+                self.book.next_page()
+            else:
+                return False
+            return True
+        if state == 0 and key == Gdk.KEY_F11:
+            self.toggle_full()
+            return True
+        return False
+
+
+class App(Gtk.Application):
+    def __init__(self, options):
+        # Each terminal window is a program of its own: closing or losing one
+        # never takes another with it (an update may be running in it).
+        super().__init__(application_id="os.nekos.Terminal", flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.options = options
+
+    def do_activate(self):
+        self.open_window(self.options)
+
+    def open_window(self, options):
+        window = Window(self, options)
+        window.show()
+        return window
+
+
+def parse(args):
+    """The options of the earlier terminal that scripts and launchers use."""
+    options = {}
+    index = 0
+
+    def value(name):
+        nonlocal index
+        arg = args[index]
+        if "=" in arg and arg.startswith("--"):
+            return arg.split("=", 1)[1]
+        index += 1
+        if index >= len(args):
+            sys.exit("nekos-terminal: %s needs a value" % name)
+        return args[index]
+
+    while index < len(args):
+        arg = args[index]
+        name = arg.split("=", 1)[0] if arg.startswith("--") else arg
+        if name in ("-h", "--help"):
+            print(__doc__.strip())
+            sys.exit(0)
+        elif name in ("-x", "--execute"):
+            options["command"] = args[index + 1:]
+            break
+        elif name in ("-e", "--command"):
+            try:
+                options["command"] = shlex.split(value(name))
+            except ValueError:
+                sys.exit("nekos-terminal: that command is not complete (a quote is missing)")
+        elif name in ("-T", "--title", "--initial-title"):
+            options["title"] = value(name)
+        elif name == "--working-directory":
+            options["folder"] = value(name)
+        elif name in ("-I", "--icon"):
+            options["icon"] = value(name)
+        elif name in ("-H", "--hold"):
+            options["hold"] = True
+        elif name == "--maximize":
+            options["maximize"] = True
+        elif name == "--geometry":
+            size = value(name).split("+")[0].lower().split("x")
+            if len(size) == 2 and size[0].isdigit() and size[1].isdigit():
+                options["columns"] = min(400, max(40, int(size[0])))
+                options["rows"] = min(200, max(10, int(size[1])))
+        # anything else (--disable-server, --window, ...) has no meaning here
+        index += 1
+    if options.get("command") == []:
+        options.pop("command")
+    return options
+
+
+if __name__ == "__main__":
+    GLib.set_prgname("nekos-terminal")
+    GLib.set_application_name("Nekos OS Terminal")
+    sys.exit(App(parse(sys.argv[1:])).run([sys.argv[0]]))

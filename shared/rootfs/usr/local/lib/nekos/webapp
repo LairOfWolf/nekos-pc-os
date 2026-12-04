@@ -1,0 +1,44 @@
+#!/bin/sh
+# webapp <id> <address> [--tab]
+#
+# Opens a website in a window of its own, like an app (ChatGPT, Claude). It
+# uses your normal browser profile, so you stay signed in between sessions.
+#   <id>     the app's own name, the same as its launcher (nekos-chatgpt)
+#   --tab    open in a regular browser tab instead
+id=$1
+url=$2
+
+browser=""
+for candidate in brave-browser chromium chromium-browser; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+        browser=$candidate
+        break
+    fi
+done
+[ -n "$browser" ] || exec xdg-open "$url"
+[ "${3:-}" = --tab ] && exec "$browser" --password-store=basic "$url"
+
+"$browser" --password-store=basic --app="$url" >/dev/null 2>&1 &
+
+# The window that opens belongs to the browser, and the taskbar would show it
+# on the browser's button. Give it this app's own name, so it gets its own
+# button (the one that is pinned). A browser names such a window after the
+# website: chatgpt.com, claude.ai.
+command -v xdotool >/dev/null 2>&1 || exit 0
+host=$(printf '%s' "$url" | sed -e 's#^[a-z]*://##' -e 's#[/:].*$##')
+pattern="^$(printf '%s' "$host" | sed 's/\./\\./g')\$"
+tries=0
+after=0
+while [ "$tries" -lt 80 ]; do
+    sleep 0.5
+    tries=$((tries + 1))
+    for window in $(xdotool search --classname "$pattern" 2>/dev/null); do
+        xdotool set_window --classname "$id" --class "$id" "$window" 2>/dev/null
+        after=1
+    done
+    # Once it has been found, look a few more times (a slow start can open the
+    # window twice), then stop.
+    [ "$after" -gt 0 ] && after=$((after + 1))
+    [ "$after" -gt 8 ] && break
+done
+exit 0

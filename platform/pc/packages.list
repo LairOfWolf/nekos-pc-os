@@ -5,9 +5,9 @@
 # the PC it is run on (grub-efi-amd64 + shim-signed for UEFI, grub-pc for
 # older BIOS machines).
 
-# --- Browser and kernel ---
-chromium
-chromium-sandbox
+# --- Kernel ---
+# (The web browser, Brave, is not in Debian: shared/install.sh adds Brave's
+# own package source and installs it from there.)
 linux-image-amd64
 
 # --- Processor microcode updates ---

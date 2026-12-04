@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Plugged-in USB drives and cards are mounted and opened in the file manager. -->
+<!-- Plugged-in drives are opened and announced by the Nekos desktop
+     (nekos-desktop), with a small pop-up and no window. The Xfce file
+     manager's own handling is switched off so the two never both act. -->
 <channel name="thunar-volman" version="1.0">
   <property name="automount-drives" type="empty">
-    <property name="enabled" type="bool" value="true"/>
+    <property name="enabled" type="bool" value="false"/>
   </property>
   <property name="automount-media" type="empty">
-    <property name="enabled" type="bool" value="true"/>
+    <property name="enabled" type="bool" value="false"/>
   </property>
   <property name="autobrowse" type="empty">
-    <property name="enabled" type="bool" value="true"/>
+    <property name="enabled" type="bool" value="false"/>
+  </property>
+  <property name="autoopen" type="empty">
+    <property name="enabled" type="bool" value="false"/>
   </property>
 </channel>

@@ -1,0 +1,13 @@
+[Desktop Entry]
+# Registers Neko PC as the file manager, so "open this folder" from any
+# program (and Windows+E) opens it.
+NoDisplay=true
+Version=1.0
+Encoding=UTF-8
+Type=X-XFCE-Helper
+X-XFCE-Category=FileManager
+X-XFCE-Binaries=nekos-pc;
+X-XFCE-Commands=%B;
+X-XFCE-CommandsWithParameter=%B "%s";
+Icon=nekos-pc
+Name=Neko PC

@@ -1,0 +1,953 @@
+#!/usr/bin/env python3
+"""The Nekos desktop: the wallpaper, the icons on it and its right-click menu.
+
+    icons        the Bin, and whatever is in your Desktop folder (shortcuts,
+                 files, folders). Drives never get an icon here: they are in
+                 Neko PC.
+    right-click  on the desktop: View, Sort by, Refresh, Paste, New, Screen
+                 resolution, Personalise. On an icon: Open, Cut, Copy, Rename,
+                 Delete, Properties.
+    drives       a USB stick or disk that is plugged in is opened quietly and
+                 announced with a small pop-up; click it to open the drive.
+
+It is started with the desktop session (see /usr/local/lib/nekos/desktop-session).
+The wallpaper is the one chosen in Nekos Settings > Desktop > Wallpaper.
+
+Keys (click the desktop first): Enter open, F2 rename, Delete to the Bin,
+Shift+Delete for good, Ctrl+C / Ctrl+X / Ctrl+V, Ctrl+A, F5 refresh.
+"""
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, "/usr/local/lib/nekos")
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
+
+try:
+    gi.require_version("Xfconf", "0")
+    from gi.repository import Xfconf  # noqa: E402
+except (ValueError, ImportError):
+    Xfconf = None
+try:
+    gi.require_version("Notify", "0.7")
+    from gi.repository import Notify  # noqa: E402
+except (ValueError, ImportError):
+    Notify = None
+
+import nekos_files as nf  # noqa: E402
+import nekos_ui as ui  # noqa: E402
+
+WALLPAPER = "/usr/share/backgrounds/nekos/nekos-wallpaper.png"
+TRASH = "trash:///"
+MARGIN = 8
+# icon size -> (cell width, cell height)
+GRID = {32: (88, 78), 48: (100, 98), 64: (116, 116)}
+FIRST = ("file:nekos-pc.desktop", "bin")      # these lead on a desktop nobody has arranged
+
+
+def desktop_dir():
+    path = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP)
+    if not path or path == GLib.get_home_dir():
+        path = os.path.join(GLib.get_home_dir(), "Desktop")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+class Icon:
+    """One icon on the desktop."""
+
+    def __init__(self, key, name, gfile=None, gicon=None, is_dir=False, launcher=False, size=0, mtime=0, kind=""):
+        self.key = key
+        self.name = name
+        self.file = gfile           # None for the Bin
+        self.gicon = gicon
+        self.is_dir = is_dir
+        self.launcher = launcher    # a shortcut (.desktop) that may be started
+        self.size = size
+        self.mtime = mtime
+        self.kind = kind
+        self.cell = None            # (column, row)
+        self.pix = None
+        self.layout = None
+
+    @property
+    def is_bin(self):
+        return self.file is None
+
+
+class Desktop(Gtk.Window):
+    def __init__(self, app):
+        super().__init__(title="Desktop")
+        self.app = app
+        self.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
+        self.set_decorated(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_keep_below(True)
+        self.stick()
+        self.set_wmclass("nekos-desktop", "nekos-desktop")
+        self.set_icon_name("user-desktop")
+
+        self.folder = Gio.File.new_for_path(desktop_dir())
+        self.conf_path = os.path.join(GLib.get_user_config_dir(), "nekos", "desktop.json")
+        self.conf = {"size": 48, "show": True, "cells": {}}
+        try:
+            with open(self.conf_path, encoding="utf-8") as fh:
+                loaded = json.load(fh)
+                if isinstance(loaded, dict):
+                    self.conf.update(loaded)
+        except (OSError, ValueError):
+            pass
+        if self.conf.get("size") not in GRID:
+            self.conf["size"] = 48
+        if not isinstance(self.conf.get("cells"), dict):
+            self.conf["cells"] = {}
+
+        self.icons = []
+        self.selection = set()
+        self.hover = None
+        self.press = None           # (x, y, icon, event) while the button is down on an icon
+        self.band = None            # (x0, y0, x1, y1) while dragging a box over empty desktop
+        self.band_base = set()
+        self.dragging = None        # icons being dragged from here
+        self.anchor = None
+        self.drop_target = None
+        self.hint_cell = None       # where newly arrived files should land
+        self.backdrops = []         # [(Gdk.Rectangle, cairo surface)]
+        self.origin = (0, 0)
+        self.area_rect = None
+        self.reload_id = 0
+        self.channel = None
+
+        self.area = Gtk.DrawingArea()
+        self.area.set_can_focus(True)
+        self.area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                             | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK
+                             | Gdk.EventMask.KEY_PRESS_MASK)
+        self.add(self.area)
+        self.area.connect("draw", self.on_draw)
+        self.area.connect("button-press-event", self.on_press)
+        self.area.connect("button-release-event", self.on_release)
+        self.area.connect("motion-notify-event", self.on_motion)
+        self.area.connect("leave-notify-event", self.on_leave)
+        self.area.connect("key-press-event", self.on_key)
+        targets = [Gtk.TargetEntry.new("text/uri-list", 0, 0)]
+        self.targets = Gtk.TargetList.new(targets)
+        self.area.drag_dest_set(Gtk.DestDefaults(0), targets, Gdk.DragAction.COPY | Gdk.DragAction.MOVE)
+        self.area.connect("drag-begin", self.on_drag_begin)
+        self.area.connect("drag-end", self.on_drag_end)
+        self.area.connect("drag-data-get", self.on_drag_get)
+        self.area.connect("drag-motion", self.on_drag_motion)
+        self.area.connect("drag-leave", self.on_drag_leave)
+        self.area.connect("drag-drop", self.on_drag_drop)
+        self.area.connect("drag-data-received", self.on_drag_received)
+        self.connect("delete-event", lambda *_a: True)
+
+        if Xfconf is not None:
+            try:
+                Xfconf.init()
+                self.channel = Xfconf.Channel.new("xfce4-desktop")
+                self.channel.connect("property-changed", self.on_setting)
+            except GLib.Error:
+                self.channel = None
+
+        screen = self.get_screen()
+        screen.connect("monitors-changed", lambda _s: self.fit())
+        screen.connect("size-changed", lambda _s: self.fit())
+        try:
+            self.monitor = self.folder.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            self.monitor.connect("changed", lambda *_a: self.reload_soon())
+        except GLib.Error:
+            self.monitor = None
+        try:
+            self.bin_monitor = Gio.File.new_for_uri(TRASH).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+            self.bin_monitor.connect("changed", lambda *_a: self.reload_soon(600))
+        except GLib.Error:
+            self.bin_monitor = None
+        GLib.timeout_add_seconds(3, self.on_tick)
+
+        self.fit()
+        self.load()
+        self.show_all()
+
+    # --- size, wallpaper ------------------------------------------------------------
+    def fit(self):
+        """Cover every screen, and fit the icons to the main one."""
+        display = self.get_display()
+        left = top = 10 ** 6
+        right = bottom = -10 ** 6
+        monitors = [display.get_monitor(i) for i in range(display.get_n_monitors())]
+        for monitor in monitors:
+            geo = monitor.get_geometry()
+            left, top = min(left, geo.x), min(top, geo.y)
+            right, bottom = max(right, geo.x + geo.width), max(bottom, geo.y + geo.height)
+        if not monitors:
+            left, top, right, bottom = 0, 0, 1280, 800
+        self.origin = (left, top)
+        self.move(left, top)
+        self.set_default_size(right - left, bottom - top)
+        self.resize(right - left, bottom - top)
+        self.load_wallpaper()
+        self.arrange()
+        self.area.queue_draw()
+
+    def work_area(self):
+        """The part of the main screen that is free for icons (not under the taskbar)."""
+        display = self.get_display()
+        monitor = display.get_primary_monitor() or (display.get_monitor(0) if display.get_n_monitors() else None)
+        if monitor is None:
+            return (0, 0, 1280, 760)
+        area = monitor.get_workarea()
+        return (area.x - self.origin[0], area.y - self.origin[1], area.width, area.height)
+
+    def wallpaper_of(self, monitor):
+        """(picture file, style) for one screen, from the desktop settings."""
+        path, style = "", 5
+        if self.channel is not None:
+            base = "/backdrop/screen0/monitor%s/workspace0" % (monitor.get_model() or "")
+            path = self.channel.get_string(base + "/last-image", "") or ""
+            style = self.channel.get_int(base + "/image-style", 5)
+        if not path or not os.path.isfile(path) or path.startswith("/usr/share/images/desktop-base/"):
+            path = WALLPAPER
+        return path, style
+
+    def load_wallpaper(self):
+        display = self.get_display()
+        self.backdrops = []
+        loaded = {}
+        for index in range(display.get_n_monitors()):
+            monitor = display.get_monitor(index)
+            geo = monitor.get_geometry()
+            path, style = self.wallpaper_of(monitor)
+            surface = None
+            try:
+                if path not in loaded:
+                    loaded[path] = GdkPixbuf.Pixbuf.new_from_file(path)
+                pix = loaded[path]
+                width, height = pix.get_width(), pix.get_height()
+                if style == 3:                          # stretched
+                    pix = pix.scale_simple(geo.width, geo.height, GdkPixbuf.InterpType.BILINEAR)
+                elif style in (1, 4):                   # centred, or scaled to fit: the whole picture shows
+                    scale = 1.0 if style == 1 else min(geo.width / width, geo.height / height)
+                    small = pix.scale_simple(max(1, int(width * scale)), max(1, int(height * scale)),
+                                             GdkPixbuf.InterpType.BILINEAR)
+                    pix = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, geo.width, geo.height)
+                    pix.fill(0x0b1220ff)
+                    w, h = min(small.get_width(), geo.width), min(small.get_height(), geo.height)
+                    small.copy_area((small.get_width() - w) // 2, (small.get_height() - h) // 2, w, h, pix,
+                                    (geo.width - w) // 2, (geo.height - h) // 2)
+                else:                                   # zoomed: fills the screen, nothing stretched
+                    scale = max(geo.width / width, geo.height / height)
+                    big = pix.scale_simple(max(geo.width, int(width * scale + 0.5)),
+                                           max(geo.height, int(height * scale + 0.5)),
+                                           GdkPixbuf.InterpType.BILINEAR)
+                    pix = big.new_subpixbuf((big.get_width() - geo.width) // 2,
+                                            (big.get_height() - geo.height) // 2, geo.width, geo.height)
+                surface = Gdk.cairo_surface_create_from_pixbuf(pix, 1, None)
+            except GLib.Error:
+                surface = None
+            self.backdrops.append((geo, surface))
+
+    def on_setting(self, _channel, prop, _value):
+        if prop.startswith("/backdrop/"):
+            self.load_wallpaper()
+            self.area.queue_draw()
+
+    def on_tick(self):
+        # The taskbar being hidden or shown changes the room for icons.
+        if self.work_area() != self.area_rect:
+            self.arrange()
+            self.area.queue_draw()
+        return True
+
+    # --- the icons ----------------------------------------------------------------------
+    def save(self):
+        keep = {icon.key: list(icon.cell) for icon in self.icons if icon.cell}
+        self.conf["cells"] = keep
+        try:
+            os.makedirs(os.path.dirname(self.conf_path), exist_ok=True)
+            with open(self.conf_path + ".new", "w", encoding="utf-8") as fh:
+                json.dump(self.conf, fh)
+            os.replace(self.conf_path + ".new", self.conf_path)
+        except OSError:
+            pass
+
+    def reload_soon(self, delay=300):
+        if not self.reload_id:
+            self.reload_id = GLib.timeout_add(delay, self.on_reload)
+
+    def on_reload(self):
+        self.reload_id = 0
+        self.load()
+        return False
+
+    def load(self):
+        """Read the Desktop folder again."""
+        picked = {icon.key for icon in self.selection}
+        old = {icon.key: icon for icon in self.icons}
+        icons = [Icon("bin", "Bin", gicon=Gio.ThemedIcon.new("user-trash-full" if nf.bin_count() else "user-trash"))]
+        try:
+            children = self.folder.enumerate_children(
+                "standard::name,standard::display-name,standard::type,standard::size,standard::icon,"
+                "standard::content-type,standard::is-hidden,standard::is-backup,time::modified",
+                Gio.FileQueryInfoFlags.NONE, None)
+            for info in children:
+                if info.get_is_hidden() or info.get_is_backup():
+                    continue
+                name = info.get_name()
+                gfile = self.folder.get_child(name)
+                is_dir = info.get_file_type() == Gio.FileType.DIRECTORY
+                kind = info.get_content_type() or ""
+                icon = Icon("file:" + name, info.get_display_name() or name, gfile, info.get_icon(), is_dir,
+                            size=0 if is_dir else info.get_size(),
+                            mtime=info.get_attribute_uint64("time::modified"),
+                            kind="File folder" if is_dir else nf.kind_text(kind, name))
+                if name.endswith(".desktop") and not is_dir:
+                    facts = nf.launcher_facts(gfile.get_path())
+                    if facts is not None:
+                        icon.launcher = True
+                        icon.name, icon.gicon = facts[0] or icon.name, facts[1] or icon.gicon
+                        icon.kind = "Shortcut"
+                icons.append(icon)
+            children.close(None)
+        except GLib.Error:
+            pass
+        for icon in icons:
+            before = old.get(icon.key)
+            if before is not None:
+                icon.cell = before.cell
+        self.icons = icons
+        self.selection = {icon for icon in icons if icon.key in picked}
+        self.hover = None
+        self.arrange()
+        self.area.queue_draw()
+
+    def grid(self):
+        """(columns, rows) that fit on the main screen."""
+        x, y, width, height = self.area_rect or self.work_area()
+        cw, ch = GRID[self.conf["size"]]
+        return max(1, (width - 2 * MARGIN) // cw), max(1, (height - 2 * MARGIN) // ch)
+
+    def arrange(self):
+        """Give every icon a cell: the one it had, or the next free one."""
+        self.area_rect = self.work_area()
+        columns, rows = self.grid()
+        size = self.conf["size"]
+        saved = self.conf.get("cells", {})
+        taken = set()
+        waiting = []
+        for icon in self.icons:
+            icon.pix = nf.load_icon(icon.gicon, size, "folder" if icon.is_dir else "text-x-generic")
+            icon.layout = None
+            cell = icon.cell or saved.get(icon.key)
+            cell = tuple(cell) if cell and len(cell) == 2 else None
+            if cell and 0 <= cell[0] < columns and 0 <= cell[1] < rows and cell not in taken:
+                icon.cell = cell
+                taken.add(cell)
+            else:
+                icon.cell = None
+                waiting.append(icon)
+        waiting.sort(key=lambda i: (FIRST.index(i.key) if i.key in FIRST else len(FIRST),
+                                    not i.is_dir, nf.natural_key(i.name)))
+        start = self.hint_cell
+        self.hint_cell = None
+        for icon in waiting:
+            icon.cell = self.free_cell(taken, start)
+            taken.add(icon.cell)
+        if waiting:
+            self.save()
+
+    def free_cell(self, taken, near=None):
+        """The free cell closest to `near`, or the first free one going down each column."""
+        columns, rows = self.grid()
+        if near is not None:
+            best = None
+            for column in range(columns):
+                for row in range(rows):
+                    if (column, row) not in taken:
+                        distance = (column - near[0]) ** 2 + (row - near[1]) ** 2
+                        if best is None or distance < best[0]:
+                            best = (distance, (column, row))
+            if best is not None:
+                return best[1]
+        for column in range(columns):
+            for row in range(rows):
+                if (column, row) not in taken:
+                    return (column, row)
+        return (columns - 1, rows - 1)          # a full desktop: the rest pile up in the corner
+
+    def rect_of(self, cell):
+        x, y, _width, _height = self.area_rect
+        cw, ch = GRID[self.conf["size"]]
+        return (x + MARGIN + cell[0] * cw, y + MARGIN + cell[1] * ch, cw, ch)
+
+    def cell_at(self, px, py):
+        x, y, _width, _height = self.area_rect
+        cw, ch = GRID[self.conf["size"]]
+        columns, rows = self.grid()
+        return (min(columns - 1, max(0, int((px - x - MARGIN) // cw))),
+                min(rows - 1, max(0, int((py - y - MARGIN) // ch))))
+
+    def icon_at(self, px, py):
+        if not self.conf.get("show", True):
+            return None
+        for icon in self.icons:
+            x, y, w, h = self.rect_of(icon.cell)
+            if x + 3 <= px < x + w - 3 and y + 2 <= py < y + h - 2:
+                return icon
+        return None
+
+    def redraw(self, *icons):
+        for icon in icons:
+            if icon is not None and icon.cell is not None:
+                x, y, w, h = self.rect_of(icon.cell)
+                self.area.queue_draw_area(x - 2, y - 2, w + 4, h + 4)
+
+    # --- drawing ------------------------------------------------------------------------------
+    def on_draw(self, _area, cr):
+        cr.set_source_rgb(0.043, 0.071, 0.125)
+        cr.paint()
+        for geo, surface in self.backdrops:
+            if surface is None:
+                continue
+            cr.set_source_surface(surface, geo.x - self.origin[0], geo.y - self.origin[1])
+            cr.rectangle(geo.x - self.origin[0], geo.y - self.origin[1], geo.width, geo.height)
+            cr.fill()
+        if not self.conf.get("show", True):
+            return False
+        size = self.conf["size"]
+        _ok, clip = Gdk.cairo_get_clip_rectangle(cr)
+        for icon in self.icons:
+            x, y, w, h = self.rect_of(icon.cell)
+            if _ok and (x > clip.x + clip.width or x + w < clip.x or y > clip.y + clip.height or y + h < clip.y):
+                continue
+            chosen = icon in self.selection
+            if chosen or icon is self.hover or icon is self.drop_target:
+                self.rounded(cr, x + 3, y + 2, w - 6, h - 4, 5)
+                if chosen or icon is self.drop_target:
+                    cr.set_source_rgba(0.184, 0.851, 0.902, 0.26)
+                    cr.fill_preserve()
+                    cr.set_source_rgba(0.184, 0.851, 0.902, 0.75)
+                else:
+                    cr.set_source_rgba(1, 1, 1, 0.10)
+                    cr.fill_preserve()
+                    cr.set_source_rgba(1, 1, 1, 0.22)
+                cr.set_line_width(1)
+                cr.stroke()
+            if icon.pix is not None:
+                Gdk.cairo_set_source_pixbuf(cr, icon.pix, x + (w - icon.pix.get_width()) // 2, y + 7)
+                if self.dragging and icon in self.dragging:
+                    cr.paint_with_alpha(0.45)
+                else:
+                    cr.paint()
+            if icon.layout is None:
+                layout = self.area.create_pango_layout(icon.name)
+                layout.set_width((w - 10) * Pango.SCALE)
+                layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+                layout.set_ellipsize(Pango.EllipsizeMode.END)
+                layout.set_height(-2)                   # two lines at most
+                layout.set_alignment(Pango.Alignment.CENTER)
+                icon.layout = layout
+            ty = y + 7 + size + 5
+            for dx, dy, alpha in ((1, 1, 0.85), (0, 1, 0.6), (-1, 1, 0.35)):
+                cr.set_source_rgba(0, 0, 0, alpha)
+                cr.move_to(x + 5 + dx, ty + dy)
+                PangoCairo.show_layout(cr, icon.layout)
+            cr.set_source_rgb(1, 1, 1)
+            cr.move_to(x + 5, ty)
+            PangoCairo.show_layout(cr, icon.layout)
+        if self.band is not None:
+            x0, y0, x1, y1 = self.band
+            cr.rectangle(min(x0, x1) + 0.5, min(y0, y1) + 0.5, abs(x1 - x0), abs(y1 - y0))
+            cr.set_source_rgba(0.184, 0.851, 0.902, 0.18)
+            cr.fill_preserve()
+            cr.set_source_rgba(0.184, 0.851, 0.902, 0.8)
+            cr.set_line_width(1)
+            cr.stroke()
+        return False
+
+    @staticmethod
+    def rounded(cr, x, y, w, h, r):
+        cr.new_sub_path()
+        cr.arc(x + w - r, y + r, r, -1.5708, 0)
+        cr.arc(x + w - r, y + h - r, r, 0, 1.5708)
+        cr.arc(x + r, y + h - r, r, 1.5708, 3.1416)
+        cr.arc(x + r, y + r, r, 3.1416, 4.7124)
+        cr.close_path()
+
+    # --- the mouse ----------------------------------------------------------------------------
+    def on_press(self, area, event):
+        area.grab_focus()
+        icon = self.icon_at(event.x, event.y)
+        if event.type == Gdk.EventType._2BUTTON_PRESS:
+            if event.button == 1 and icon is not None:
+                self.press = None
+                self.open(icon)
+            return True
+        if event.type != Gdk.EventType.BUTTON_PRESS:
+            return True
+        ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
+        if event.button == 1:
+            if icon is not None:
+                if ctrl:
+                    self.selection ^= {icon}
+                elif icon not in self.selection:
+                    self.selection = {icon}
+                self.press = (event.x, event.y, icon, event.copy())
+            else:
+                if not ctrl:
+                    self.selection = set()
+                self.band = (event.x, event.y, event.x, event.y)
+                self.band_base = set(self.selection)
+            area.queue_draw()
+        elif event.button == 3:
+            if icon is not None:
+                if icon not in self.selection:
+                    self.selection = {icon}
+                area.queue_draw()
+                self.icon_menu().popup(event, area)
+            else:
+                self.selection = set()
+                area.queue_draw()
+                self.hint_cell = self.cell_at(event.x, event.y)
+                self.desktop_menu().popup(event, area)
+        return True
+
+    def on_motion(self, area, event):
+        if self.press is not None:
+            x0, y0, icon, first = self.press
+            if area.drag_check_threshold(int(x0), int(y0), int(event.x), int(event.y)):
+                self.press = None
+                self.dragging = [i for i in self.icons if i in self.selection] or [icon]
+                self.anchor = icon
+                area.drag_begin_with_coordinates(self.targets, Gdk.DragAction.COPY | Gdk.DragAction.MOVE, 1,
+                                                 first, int(x0), int(y0))
+            return True
+        if self.band is not None:
+            x0, y0, _x1, _y1 = self.band
+            self.band = (x0, y0, event.x, event.y)
+            left, right = min(x0, event.x), max(x0, event.x)
+            top, bottom = min(y0, event.y), max(y0, event.y)
+            inside = set()
+            for icon in self.icons:
+                x, y, w, h = self.rect_of(icon.cell)
+                if x + w - 8 > left and x + 8 < right and y + h - 8 > top and y + 8 < bottom:
+                    inside.add(icon)
+            self.selection = self.band_base | inside
+            area.queue_draw()
+            return True
+        icon = self.icon_at(event.x, event.y)
+        if icon is not self.hover:
+            before, self.hover = self.hover, icon
+            self.redraw(before, icon)
+        return True
+
+    def on_release(self, area, event):
+        if self.band is not None:
+            self.band = None
+            area.queue_draw()
+        if self.press is not None:
+            icon = self.press[2]
+            self.press = None
+            plain = not event.state & Gdk.ModifierType.CONTROL_MASK
+            if event.button == 1 and plain and len(self.selection) > 1 and icon in self.selection:
+                self.selection = {icon}
+                area.queue_draw()
+        return True
+
+    def on_leave(self, _area, _event):
+        if self.hover is not None:
+            before, self.hover = self.hover, None
+            self.redraw(before)
+        return False
+
+    # --- drag and drop --------------------------------------------------------------------------
+    def on_drag_begin(self, _area, context):
+        icon = self.anchor
+        if icon is not None and icon.pix is not None:
+            Gtk.drag_set_icon_pixbuf(context, icon.pix, icon.pix.get_width() // 2, icon.pix.get_height() // 2)
+        self.area.queue_draw()
+
+    def on_drag_end(self, _area, _context):
+        self.dragging = None
+        self.anchor = None
+        self.drop_target = None
+        self.area.queue_draw()
+
+    def on_drag_get(self, _area, _context, selection, _info, _time):
+        selection.set_uris([icon.file.get_uri() for icon in (self.dragging or []) if icon.file is not None])
+
+    def target_at(self, x, y):
+        """The folder or Bin icon under the pointer that things can be dropped into."""
+        icon = self.icon_at(x, y)
+        if icon is None or (self.dragging and icon in self.dragging):
+            return None
+        if icon.is_bin or (icon.is_dir and not icon.launcher):
+            return icon
+        return None
+
+    def on_drag_motion(self, _area, context, x, y, when):
+        target = self.target_at(x, y)
+        if target is not self.drop_target:
+            before, self.drop_target = self.drop_target, target
+            self.redraw(before, target)
+        if self.dragging:
+            action = Gdk.DragAction.MOVE
+        else:
+            action = context.get_suggested_action() or Gdk.DragAction.COPY
+        Gdk.drag_status(context, action, when)
+        return True
+
+    def on_drag_leave(self, _area, _context, _when):
+        if self.drop_target is not None:
+            before, self.drop_target = self.drop_target, None
+            self.redraw(before)
+
+    def on_drag_drop(self, area, context, x, y, when):
+        if self.dragging:
+            self.own_drop(x, y)
+            Gtk.drag_finish(context, True, False, when)
+            return True
+        area.drag_get_data(context, Gdk.Atom.intern("text/uri-list", False), when)
+        return True
+
+    def own_drop(self, x, y):
+        """Icons of this desktop were dropped on it: into a folder, into the Bin,
+        or just somewhere else on the desktop."""
+        target = self.target_at(x, y)
+        files = [icon.file for icon in self.dragging if icon.file is not None]
+        if target is not None and target.is_bin:
+            if files:
+                nf.delete(None, files, done=self.reload_soon)
+            return
+        if target is not None:
+            if files:
+                nf.Job(None, "move", files, target.file, done=self.reload_soon).start()
+            return
+        anchor = self.anchor if self.anchor in self.dragging else self.dragging[0]
+        goal = self.cell_at(x, y)
+        shift = (goal[0] - anchor.cell[0], goal[1] - anchor.cell[1])
+        columns, rows = self.grid()
+        taken = {icon.cell for icon in self.icons if icon not in self.dragging}
+        for icon in sorted(self.dragging, key=lambda i: i is not anchor):
+            want = (min(columns - 1, max(0, icon.cell[0] + shift[0])), min(rows - 1, max(0, icon.cell[1] + shift[1])))
+            if want in taken:
+                want = self.free_cell(taken, want)
+            icon.cell = want
+            taken.add(want)
+        self.save()
+        self.area.queue_draw()
+
+    def on_drag_received(self, area, context, x, y, selection, _info, when):
+        files = [Gio.File.new_for_uri(uri) for uri in (selection.get_uris() or [])]
+        target = self.target_at(x, y)
+        self.on_drag_leave(area, context, when)
+        Gtk.drag_finish(context, bool(files), False, when)
+        if not files:
+            return
+        if target is not None and target.is_bin:
+            nf.delete(None, [f for f in files if not nf.is_trash(f)], done=self.reload_soon)
+            return
+        folder = target.file if target is not None else self.folder
+        if target is None:
+            self.hint_cell = self.cell_at(x, y)
+        kind = nf.drop_kind(context, area, files, folder)
+        if kind:
+            nf.Job(None, kind, files, folder, done=self.reload_soon).start()
+
+    # --- doing things ---------------------------------------------------------------------------
+    def chosen(self):
+        return [icon for icon in self.icons if icon in self.selection]
+
+    def chosen_files(self):
+        return [icon.file for icon in self.chosen() if icon.file is not None]
+
+    def open(self, icon):
+        if icon.is_bin:
+            nf.spawn(["nekos-pc", "--bin"])
+        elif icon.is_dir:
+            nf.spawn(["nekos-pc", icon.file.get_path()])
+        else:
+            nf.open_file(None, icon.file)
+            if icon.file.get_path().endswith(".desktop"):
+                self.reload_soon(800)       # a shortcut used for the first time gets its real name and icon
+
+    def open_chosen(self):
+        for icon in self.chosen()[:8]:
+            self.open(icon)
+
+    def rename(self):
+        chosen = self.chosen()
+        if len(chosen) == 1 and chosen[0].file is not None:
+            icon = chosen[0]
+            renamed = nf.rename(None, icon.file)
+            if renamed is not None:
+                # The icon stays where it was under its new name.
+                self.conf["cells"]["file:" + renamed.get_basename()] = list(icon.cell)
+                self.icons.remove(icon)
+                self.load()
+
+    def delete(self, for_good=False):
+        files = self.chosen_files()
+        if files:
+            nf.delete(None, files, done=self.reload_soon, for_good=for_good)
+
+    def copy(self, cut=False):
+        files = self.chosen_files()
+        if files:
+            self.app.clipboard.put(files, cut=cut)
+
+    def paste(self):
+        nf.paste(None, self.app.clipboard, self.folder, done=self.reload_soon)
+
+    def new_folder(self):
+        if nf.new_folder(None, self.folder) is not None:
+            self.load()
+
+    def new_text(self):
+        if nf.new_text(None, self.folder) is not None:
+            self.load()
+
+    def properties(self):
+        chosen = self.chosen()
+        if len(chosen) == 1:
+            nf.properties(None, chosen[0].file or Gio.File.new_for_uri(TRASH))
+
+    def refresh(self):
+        nf._icons.clear()
+        Gtk.IconTheme.get_default().rescan_if_needed()
+        self.load_wallpaper()
+        self.load()
+
+    def set_size(self, size):
+        if size != self.conf["size"]:
+            self.conf["size"] = size
+            # The grid changes with the size: lay the icons out afresh, in the
+            # order they are in now (down each column, left to right).
+            ordered = sorted(self.icons, key=lambda i: i.cell)
+            self.conf["cells"] = {}
+            self.area_rect = self.work_area()
+            _columns, rows = self.grid()
+            for index, icon in enumerate(ordered):
+                icon.cell = (index // rows, index % rows)
+            self.arrange()
+            self.save()
+            self.area.queue_draw()
+
+    def sort_by(self, what):
+        keys = {
+            "name": lambda i: nf.natural_key(i.name),
+            "size": lambda i: (i.size, nf.natural_key(i.name)),
+            "kind": lambda i: (i.kind.lower(), nf.natural_key(i.name)),
+            "time": lambda i: (-i.mtime, nf.natural_key(i.name)),
+        }
+        ordered = sorted(self.icons, key=keys[what])
+        # Neko PC and the Bin lead, then folders, then files.
+        ordered.sort(key=lambda i: (FIRST.index(i.key) if i.key in FIRST else len(FIRST), not i.is_dir))
+        _columns, rows = self.grid()
+        for index, icon in enumerate(ordered):
+            icon.cell = (index // rows, index % rows)
+        self.arrange()
+        self.save()
+        self.area.queue_draw()
+
+    def show_icons(self, show):
+        self.conf["show"] = bool(show)
+        self.selection = set()
+        self.save()
+        self.area.queue_draw()
+
+    # --- menus ----------------------------------------------------------------------------------
+    def desktop_menu(self):
+        menu = nf.Menu()
+        size = self.conf["size"]
+        view = menu.sub("View", "view-grid-symbolic")
+        view.radio("Large icons", size == 64, lambda: self.set_size(64))
+        view.radio("Medium icons", size == 48, lambda: self.set_size(48))
+        view.radio("Small icons", size == 32, lambda: self.set_size(32))
+        view.sep()
+        view.check("Show desktop icons", self.conf.get("show", True), self.show_icons)
+        sort = menu.sub("Sort by", "view-sort-ascending-symbolic")
+        sort.item("Name", lambda: self.sort_by("name"))
+        sort.item("Size", lambda: self.sort_by("size"))
+        sort.item("Item type", lambda: self.sort_by("kind"))
+        sort.item("Date modified", lambda: self.sort_by("time"))
+        menu.item("Refresh", self.refresh, "view-refresh-symbolic")
+        menu.sep()
+        menu.item("Paste", self.paste, "edit-paste-symbolic", enabled=self.app.clipboard.has_files())
+        menu.sep()
+        new = menu.sub("New", "document-new-symbolic")
+        new.item("Folder", self.new_folder, "folder-new-symbolic")
+        new.item("Text Document", self.new_text, "text-x-generic-symbolic")
+        menu.sep()
+        menu.item("Open Neko PC", lambda: nf.spawn(["nekos-pc"]), "computer-symbolic")
+        menu.item("Open Terminal here", lambda: nf.spawn(["nekos-terminal", "--working-directory",
+                                                          self.folder.get_path()]),
+                  "utilities-terminal-symbolic")
+        menu.sep()
+        menu.item("Screen resolution", lambda: nf.spawn(["xfce4-display-settings"]), "video-display-symbolic")
+        menu.item("Personalise", lambda: nf.spawn(["nekos-settings", "desktop"]),
+                  "preferences-desktop-wallpaper-symbolic")
+        return menu
+
+    def icon_menu(self):
+        chosen = self.chosen()
+        menu = nf.Menu()
+        one = chosen[0] if len(chosen) == 1 else None
+        if one is not None and one.is_bin:
+            menu.item("Open", lambda: self.open(one), "folder-open-symbolic")
+            menu.sep()
+            menu.item("Empty the Bin", lambda: nf.empty_bin(None, done=self.reload_soon), "user-trash-symbolic",
+                      enabled=bool(nf.bin_count()))
+            return menu
+        files = self.chosen_files()
+        menu.item("Open", self.open_chosen, "document-open-symbolic")
+        if one is not None and not one.is_dir and not one.launcher:
+            menu.item("Open with...", lambda: nf.open_with_dialog(None, one.file),
+                      "application-x-executable-symbolic")
+            if one.file.get_path() and nf.is_picture(one.file.get_basename()):
+                menu.item("Set as wallpaper", lambda: nf.set_wallpaper(one.file.get_path()),
+                          "preferences-desktop-wallpaper-symbolic")
+        menu.sep()
+        menu.item("Cut", lambda: self.copy(cut=True), "edit-cut-symbolic", enabled=bool(files))
+        menu.item("Copy", self.copy, "edit-copy-symbolic", enabled=bool(files))
+        menu.sep()
+        if one is not None:
+            menu.item("Rename", self.rename, "document-edit-symbolic", enabled=not one.launcher)
+        menu.item("Delete", self.delete, "user-trash-symbolic", enabled=bool(files))
+        if one is not None:
+            menu.sep()
+            menu.item("Properties", self.properties, "document-properties-symbolic")
+        return menu
+
+    def on_key(self, _area, event):
+        key = Gdk.keyval_to_lower(event.keyval)
+        state = event.state & Gtk.accelerator_get_default_mod_mask()
+        ctrl = state == Gdk.ModifierType.CONTROL_MASK
+        if not state and key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.open_chosen()
+        elif not state and key == Gdk.KEY_F5:
+            self.refresh()
+        elif not state and key == Gdk.KEY_F2:
+            self.rename()
+        elif not state and key == Gdk.KEY_Delete:
+            self.delete()
+        elif state == Gdk.ModifierType.SHIFT_MASK and key == Gdk.KEY_Delete:
+            self.delete(for_good=True)
+        elif ctrl and key == Gdk.KEY_a:
+            self.selection = set(self.icons)
+            self.area.queue_draw()
+        elif ctrl and key == Gdk.KEY_c:
+            self.copy()
+        elif ctrl and key == Gdk.KEY_x:
+            self.copy(cut=True)
+        elif ctrl and key == Gdk.KEY_v:
+            self.paste()
+        elif not state and key == Gdk.KEY_Escape:
+            self.selection = set()
+            self.area.queue_draw()
+        else:
+            return False
+        return True
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="os.nekos.Desktop", flags=Gio.ApplicationFlags.FLAGS_NONE)
+        self.window = None
+        self.clipboard = None
+        self.volumes = None
+        self.fresh = {}             # drives plugged in a moment ago: {name: time}
+        self.notes = []
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        ui.apply_css()
+        nf.apply_css()
+        self.clipboard = nf.Clipboard()
+        if Notify is not None:
+            try:
+                Notify.init("Nekos OS")
+            except GLib.Error:
+                pass
+        self.volumes = Gio.VolumeMonitor.get()
+        self.volumes.connect("volume-added", self.on_volume_added)
+        self.volumes.connect("mount-added", self.on_mount_added)
+        # Drives that were already plugged in when you signed in: open them, without a word.
+        for volume in self.volumes.get_volumes():
+            self.open_volume(volume)
+
+    def do_activate(self):
+        if self.window is None:
+            self.window = Desktop(self)
+            self.add_window(self.window)
+
+    # --- drives being plugged in --------------------------------------------------------------
+    def open_volume(self, volume):
+        """Open (mount) a plugged-in drive so it is ready to use, as Windows does."""
+        if volume.get_mount() is not None or not volume.can_mount() or not volume.should_automount():
+            return False
+        if not nf.is_removable(volume):
+            return False
+
+        def finished(vol, result):
+            try:
+                vol.mount_finish(result)
+            except GLib.Error:
+                pass
+
+        volume.mount(Gio.MountMountFlags.NONE, None, None, finished)
+        return True
+
+    def on_volume_added(self, _monitor, volume):
+        if nf.is_removable(volume):
+            self.fresh[volume.get_name()] = time.monotonic()
+            self.open_volume(volume)
+
+    def on_mount_added(self, _monitor, mount):
+        volume = mount.get_volume()
+        if volume is None or mount.is_shadowed():
+            return
+        since = self.fresh.pop(volume.get_name(), None)
+        if since is None or time.monotonic() - since > 60:
+            return                  # opened by hand from Neko PC, not just plugged in
+        name = nf.drive_name(mount.get_name())
+        root = mount.get_root()
+        detail = "It is in Neko PC. Click here to open it."
+        try:
+            info = root.query_filesystem_info("filesystem::size,filesystem::free", None)
+            total = info.get_attribute_uint64("filesystem::size")
+            if total:
+                detail = "%s free of %s. Click here to open it." % (
+                    nf.fmt_size(info.get_attribute_uint64("filesystem::free")), nf.fmt_size(total))
+        except GLib.Error:
+            pass
+        self.announce("%s is plugged in" % name, detail, root.get_uri())
+
+    def announce(self, title, detail, uri):
+        if Notify is None:
+            nf.spawn(["notify-send", "-i", "drive-removable-media", "-t", "8000", title, detail])
+            return
+        try:
+            note = Notify.Notification.new(title, detail, "drive-removable-media")
+            note.set_timeout(9000)
+            note.add_action("default", "Open", lambda *_a: nf.spawn(["nekos-pc", uri]))
+            note.connect("closed", lambda n: self.notes.remove(n) if n in self.notes else None)
+            self.notes.append(note)     # kept, or the click would have nothing to call
+            note.show()
+        except GLib.Error:
+            nf.spawn(["notify-send", "-i", "drive-removable-media", title, detail])
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        sys.exit(0)
+    GLib.set_prgname("nekos-desktop")
+    sys.exit(App().run(sys.argv[:1]))

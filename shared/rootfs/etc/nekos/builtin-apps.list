@@ -1,0 +1,25 @@
+# The Linux programs that come with Nekos OS (the "LINUX APPS" group of the
+# app menu). That group is hidden unless "Show Linux apps in the app menu" is
+# turned on in Nekos Settings > Desktop.
+#
+# One launcher name per line; * stands for any text. Anything that is not
+# named here and is not a Nekos app counts as an app you installed yourself,
+# and is always shown in the menu, under "Installed apps".
+atril.desktop
+blueman-*.desktop
+chromium.desktop
+galculator.desktop
+gcr-*.desktop
+htop.desktop
+libreoffice-*.desktop
+nm-*.desktop
+org.pulseaudio.pavucontrol.desktop
+org.xfce.*.desktop
+panel-*.desktop
+python3*.desktop
+thunar*.desktop
+vim.desktop
+vlc*.desktop
+xarchiver.desktop
+xdg-desktop-portal-*.desktop
+xfce*.desktop

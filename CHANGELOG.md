@@ -6,6 +6,56 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.8 - Neko PC as the file manager, new taskbar, Brave, own terminal (revision `alpha-9`)
+
+Arrives as an update. Sign out and back in afterwards (a restart is fine too).
+The update downloads Brave, so it takes a little longer than usual.
+
+- **Neko PC is the file manager.** Clicking Music, Downloads or any folder
+  opens it in the same window, the way Windows Explorer does: Back, Forward
+  and Up buttons, an address bar you can click through or type into, a
+  search box, and your folders, drives and the Bin down the left side.
+  Large icons, small icons or a details list; pictures show as thumbnails.
+  Right-click for Open, Open with, Cut, Copy, Paste, Rename, Delete, New
+  folder, Properties. Drag files between windows and to the desktop.
+  Copying and moving show a Nekos transfer window with the green bar, the
+  speed and the time left, and ask what to do when a file of that name is
+  already there. It opens everywhere a folder is opened (Windows+E, "show
+  in folder" in the browser). The earlier file manager is no longer shown.
+- **The Bin.** "Rubbish" is now "Bin". Double-click it and you see only what
+  is in the Bin, with when each thing was deleted and where it came from:
+  Restore, Delete permanently, Empty the Bin.
+- **Desktop.** Right-click the desktop for a menu like the Windows 7 one, in
+  the Nekos look: View (icon size, show icons), Sort by, Refresh, Paste, New
+  (Folder, Text Document), Open Terminal here, Screen resolution,
+  Personalise. Icons can be dragged where you want them and stay there.
+  The Home icon is gone (Home is in Neko PC).
+- **USB sticks and drives stay off the desktop.** Plugging one in shows a
+  small "is plugged in" note with how much space is free; click it to open
+  the drive. Drives are listed in Neko PC.
+- **Taskbar.** Redesigned on the lines of the Windows 7 taskbar: taller,
+  larger icons with room between them, and pinned apps and open windows
+  share one row. An app that is running gets a glass tile, the one in front
+  a brighter one. Right-click a button to pin or unpin it, or to close its
+  windows. ChatGPT and Claude each light up their own button.
+- **Brave is the web browser**, in place of the earlier one, and it opens
+  links, ChatGPT and Claude. What you had in the earlier browser (bookmarks,
+  passwords) is still in your home folder: Brave offers to bring it across
+  under Settings > Get started > Import bookmarks and settings. You need to
+  sign in to ChatGPT and Claude once more.
+- **Nekos OS Terminal** is now Nekos' own program: tabs, a right-click menu
+  (Copy, Paste, New tab, Find, Text size, Full screen), Ctrl+click to open a
+  web address, and files dropped on it type their names. **It remembers the
+  commands you typed**, also after a shutdown or restart: press the Up
+  arrow, or Ctrl+R to search them.
+- **App menu shows your apps.** The Linux programs that come with the system
+  are hidden from the app menu; it lists the Nekos apps, your favourites and
+  the apps you installed yourself. To see the Linux apps as well, turn on
+  **Nekos Settings > Desktop > Show Linux apps in the app menu**. (Files
+  still open in the right program when you double-click them.)
+- **Wallpaper** can be changed in Nekos Settings > Desktop, or right-click
+  the desktop > Personalise.
+
 ## 0.4.7 - Neko PC, Claude, Windows+Shift+S, transfer bar (revision `alpha-8`)
 
 Arrives as an update. Sign out and back in afterwards.

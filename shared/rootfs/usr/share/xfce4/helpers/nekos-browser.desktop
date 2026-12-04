@@ -1,0 +1,13 @@
+[Desktop Entry]
+# Registers the Nekos OS web browser (Brave; the earlier browser on a PC that
+# has not received Brave yet) for "open this link" from any program.
+NoDisplay=true
+Version=1.0
+Encoding=UTF-8
+Type=X-XFCE-Helper
+X-XFCE-Category=WebBrowser
+X-XFCE-Binaries=brave-browser;chromium;
+X-XFCE-Commands=%B --password-store=basic;
+X-XFCE-CommandsWithParameter=%B --password-store=basic "%s";
+Icon=brave-browser
+Name=Brave Web Browser

@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Nekos OS taskbar.
 
-     One bottom panel, left to right:
-       app menu | Chromium, ChatGPT, Claude, Files, Terminal | open windows ...
-       ... system tray (network, Bluetooth) | volume | clock | show desktop
+     One bottom panel, laid out like the Windows 7 taskbar, left to right:
+       app menu (the fox) | the dock: pinned apps and open windows share one
+       row of buttons | ... | system tray (network, Bluetooth) | volume |
+       clock | show desktop
+
+     The apps pinned to the dock at first are listed in
+     /etc/xdg/nekos/xfce4/panel/docklike.rc. Right-click a button to pin or
+     unpin; from then on the account has its own list, in
+     ~/.config/xfce4/panel/docklike-15.rc.
 
      These are system defaults: a user's own panel changes are stored in their
      home folder and win over this file. "nekos-desktop-reset" returns to it. -->
@@ -16,7 +22,7 @@
       <property name="position" type="string" value="p=8;x=0;y=0"/>
       <property name="position-locked" type="bool" value="true"/>
       <property name="length" type="double" value="100"/>
-      <property name="size" type="uint" value="44"/>
+      <property name="size" type="uint" value="48"/>
       <property name="icon-size" type="uint" value="32"/>
       <property name="nrows" type="uint" value="1"/>
       <property name="mode" type="uint" value="0"/>
@@ -26,13 +32,7 @@
       <property name="plugin-ids" type="array">
         <value type="int" value="1"/>
         <value type="int" value="2"/>
-        <value type="int" value="3"/>
-        <value type="int" value="4"/>
-        <value type="int" value="14"/>
-        <value type="int" value="5"/>
-        <value type="int" value="6"/>
-        <value type="int" value="7"/>
-        <value type="int" value="8"/>
+        <value type="int" value="15"/>
         <value type="int" value="9"/>
         <value type="int" value="10"/>
         <value type="int" value="11"/>
@@ -56,49 +56,8 @@
       <property name="style" type="uint" value="0"/>
     </property>
 
-    <!-- Pinned apps -->
-    <property name="plugin-3" type="string" value="launcher">
-      <property name="items" type="array">
-        <value type="string" value="chromium.desktop"/>
-      </property>
-    </property>
-    <property name="plugin-4" type="string" value="launcher">
-      <property name="items" type="array">
-        <value type="string" value="nekos-chatgpt.desktop"/>
-      </property>
-    </property>
-    <!-- (numbered 14 because it was added later; it sits after ChatGPT) -->
-    <property name="plugin-14" type="string" value="launcher">
-      <property name="items" type="array">
-        <value type="string" value="nekos-claude.desktop"/>
-      </property>
-    </property>
-    <property name="plugin-5" type="string" value="launcher">
-      <property name="items" type="array">
-        <value type="string" value="thunar.desktop"/>
-      </property>
-    </property>
-    <property name="plugin-6" type="string" value="launcher">
-      <property name="items" type="array">
-        <value type="string" value="nekos-terminal.desktop"/>
-      </property>
-    </property>
-
-    <property name="plugin-7" type="string" value="separator">
-      <property name="style" type="uint" value="1"/>
-    </property>
-
-    <!-- Open-window buttons -->
-    <property name="plugin-8" type="string" value="tasklist">
-      <property name="show-labels" type="bool" value="true"/>
-      <property name="show-handle" type="bool" value="false"/>
-      <property name="flat-buttons" type="bool" value="false"/>
-      <property name="grouping" type="bool" value="false"/>
-      <property name="include-all-workspaces" type="bool" value="true"/>
-      <property name="middle-click" type="uint" value="1"/>
-      <property name="window-scrolling" type="bool" value="false"/>
-      <property name="sort-order" type="uint" value="0"/>
-    </property>
+    <!-- The dock: pinned apps and open windows -->
+    <property name="plugin-15" type="string" value="docklike"/>
 
     <property name="plugin-9" type="string" value="separator">
       <property name="expand" type="bool" value="true"/>
@@ -128,5 +87,48 @@
     </property>
 
     <property name="plugin-13" type="string" value="showdesktop"/>
+
+    <!-- The taskbar before 0.4.8: one launcher button per pinned app, then a
+         list of open windows. Not on the taskbar any more, but still described
+         here, so an account whose own taskbar layout still names these buttons
+         keeps working until nekos-session-init moves it to the dock. -->
+    <property name="plugin-3" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="chromium.desktop"/>
+      </property>
+    </property>
+    <property name="plugin-4" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="nekos-chatgpt.desktop"/>
+      </property>
+    </property>
+    <property name="plugin-14" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="nekos-claude.desktop"/>
+      </property>
+    </property>
+    <property name="plugin-5" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="thunar.desktop"/>
+      </property>
+    </property>
+    <property name="plugin-6" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="nekos-terminal.desktop"/>
+      </property>
+    </property>
+    <property name="plugin-7" type="string" value="separator">
+      <property name="style" type="uint" value="1"/>
+    </property>
+    <property name="plugin-8" type="string" value="tasklist">
+      <property name="show-labels" type="bool" value="true"/>
+      <property name="show-handle" type="bool" value="false"/>
+      <property name="flat-buttons" type="bool" value="false"/>
+      <property name="grouping" type="bool" value="false"/>
+      <property name="include-all-workspaces" type="bool" value="true"/>
+      <property name="middle-click" type="uint" value="1"/>
+      <property name="window-scrolling" type="bool" value="false"/>
+      <property name="sort-order" type="uint" value="0"/>
+    </property>
   </property>
 </channel>

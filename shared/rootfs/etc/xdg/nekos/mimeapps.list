@@ -1,13 +1,13 @@
 # Nekos OS default apps for common file types. A user's own choices
 # ("Open With > Set Default") are stored in their home folder and win.
 [Default Applications]
-text/html=chromium.desktop
-x-scheme-handler/http=chromium.desktop
-x-scheme-handler/https=chromium.desktop
-application/xhtml+xml=chromium.desktop
+text/html=brave-browser.desktop;chromium.desktop
+x-scheme-handler/http=brave-browser.desktop;chromium.desktop
+x-scheme-handler/https=brave-browser.desktop;chromium.desktop
+application/xhtml+xml=brave-browser.desktop;chromium.desktop
 application/pdf=atril.desktop
 text/plain=org.xfce.mousepad.desktop
-inode/directory=thunar.desktop
+inode/directory=nekos-pc.desktop
 image/png=org.xfce.ristretto.desktop
 image/jpeg=org.xfce.ristretto.desktop
 image/gif=org.xfce.ristretto.desktop

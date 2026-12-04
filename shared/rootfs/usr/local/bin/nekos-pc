@@ -1,30 +1,38 @@
 #!/usr/bin/env python3
-"""Neko PC: this PC's folders and drives in one window.
+"""Neko PC: the file manager of Nekos OS.
 
-    Folders              Desktop, Documents, Downloads, Music, Pictures, Videos
-    Devices and drives   the Nekos OS drive, other drives inside the PC (the
-                         Windows one on a dual-boot PC), USB sticks, discs
+It starts on the Neko PC page (your folders, and every drive with a bar of how
+full it is). Opening a folder or a drive shows it inside the same window, with
+Back, Forward and Up, an address bar you can click through or type in, a side
+pane for jumping about, and the Bin.
 
-Each drive shows a bar of how full it is and how much is free. Double-click
-(or press Enter) to open something in the file manager; right-click a USB
-stick to remove it safely. The window follows drives as they are plugged in
-and taken out.
+    nekos-pc                 the Neko PC page, in a new window
+    nekos-pc FOLDER ...      open a folder (a path or a file:// address)
+    nekos-pc FILE            open the folder that holds FILE, with FILE picked
+    nekos-pc --bin           open the Bin
 
-    nekos-pc      open the window (or bring it to the front if it is open)
+Keys: Alt+Left / Backspace back, Alt+Right forward, Alt+Up up, F5 refresh,
+Ctrl+L type an address, Ctrl+F search this folder, F2 rename, Delete to the
+Bin (Shift+Delete for good), Ctrl+C / Ctrl+X / Ctrl+V, Ctrl+A, Ctrl+H hidden
+files, Ctrl+Shift+N new folder, Ctrl+N new window, Ctrl+W close.
 """
+import json
 import os
 import re
 import socket
 import sys
+import time
 
 sys.path.insert(0, "/usr/local/lib/nekos")
 import gi  # noqa: E402
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
+import nekos_files as nf  # noqa: E402
 import nekos_ui as ui  # noqa: E402
+from nekos_files import fmt_size  # noqa: E402
 from nekos_ui import label  # noqa: E402
 
 ICON = 48
@@ -33,6 +41,12 @@ BAR_WIDTH = 188
 NEARLY_FULL = 0.90          # the bar turns red from here, as it does on Windows
 # The name the system makes up for a drive without one, such as "32 GB Volume".
 NO_LABEL = re.compile(r"^[\d.,]+\s+\S+ Volume$")
+TRASH = "trash:///"
+SIZES = {"large": 96, "icons": 64}
+ATTRS = ("standard::name,standard::display-name,standard::type,standard::size,standard::icon,"
+         "standard::content-type,standard::is-hidden,standard::is-backup,time::modified,"
+         "trash::orig-path,trash::deletion-date")
+(COL_PIX, COL_LABEL, COL_ITEM, COL_NAME, COL_SMALL, COL_TIME, COL_KIND, COL_SIZE) = range(8)
 
 CSS = b"""
 .nk-pc flowbox { background-color: transparent; }
@@ -46,18 +60,47 @@ CSS = b"""
 .nk-pc progressbar progress { min-height: 15px; min-width: 1px; background-image: none; background-color: #26a0da;
     border: none; border-radius: 0; box-shadow: none; margin: 0; }
 .nk-pc progressbar.nk-pc-full progress { background-color: #da2626; }
-menu.nk-pc-menu { background-color: #17223b; border: 1px solid rgba(255,255,255,0.16); padding: 4px; }
-menu.nk-pc-menu menuitem { padding: 6px 14px; border-radius: 6px; color: #e8f0ff; }
-menu.nk-pc-menu menuitem label { color: #e8f0ff; }
-menu.nk-pc-menu menuitem:hover { background-color: rgba(47,217,230,0.22); }
-menu.nk-pc-menu menuitem:hover label { color: #ffffff; }
 .nk-pc .nk-pc-foot { background-color: #0e1629; border-top: 1px solid rgba(255,255,255,0.07); }
+
+.nk-pc .nk-pc-bar { background-color: #0e1629; border-bottom: 1px solid rgba(255,255,255,0.07); }
+.nk-pc .nk-pc-cmd { background-color: #0c1424; border-bottom: 1px solid rgba(255,255,255,0.07); }
+.nk-pc .nk-pc-cmd button.nk-flat { padding: 4px 10px; }
+.nk-pc .nk-pc-cmd button.nk-flat label { color: #c5d1e6; }
+.nk-pc .nk-pc-cmd button.nk-flat:hover label { color: #ffffff; }
+.nk-pc .nk-pc-cmd button.nk-flat:checked { background-color: rgba(47,217,230,0.16); }
+.nk-pc button.nk-flat:disabled image { color: #44516b; }
+.nk-pc .nk-pc-address { background-color: #121c33; border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; }
+.nk-pc .nk-pc-address:hover { border-color: rgba(255,255,255,0.26); }
+.nk-pc button.nk-pc-crumb { padding: 4px 8px; border-radius: 6px; border: none; background-color: transparent;
+    min-height: 0; }
+.nk-pc button.nk-pc-crumb label { color: #e8f0ff; }
+.nk-pc button.nk-pc-crumb:hover { background-color: rgba(47,217,230,0.20); }
+.nk-pc .nk-pc-sep { color: #5f7396; font-size: 8pt; }
+.nk-pc .nk-pc-places { background-color: #0e1629; border-right: 1px solid rgba(255,255,255,0.07); }
+.nk-pc .nk-pc-places list row { padding: 5px 8px; margin: 1px 6px; }
+.nk-pc .nk-pc-places list row.nk-pc-heading { padding: 10px 8px 2px 8px; }
+.nk-pc .nk-pc-places list row.nk-pc-heading:hover { background-color: transparent; }
+.nk-pc .nk-pc-empty { font-size: 11pt; color: #6f83a6; }
+
+.nk-pc iconview { background-color: transparent; color: #e8f0ff; outline-color: rgba(47,217,230,0.55); }
+.nk-pc iconview:selected, .nk-pc iconview.cell:selected { background-color: rgba(47,217,230,0.24);
+    border-radius: 4px; color: #ffffff; }
+.nk-pc rubberband { background-color: rgba(47,217,230,0.16); border: 1px solid rgba(47,217,230,0.70); }
+.nk-pc treeview.view { background-color: #0b1220; color: #d7e3f7; }
+.nk-pc treeview.view:hover { background-color: rgba(255,255,255,0.05); }
+.nk-pc treeview.view:selected { background-color: rgba(47,217,230,0.22); color: #ffffff; }
+.nk-pc treeview.view.dnd { border-top: 1px solid #2fd9e6; }
+.nk-pc treeview.view header button { background-image: none; background-color: #0e1629; border: none;
+    border-bottom: 1px solid rgba(255,255,255,0.09); border-right: 1px solid rgba(255,255,255,0.06);
+    border-radius: 0; box-shadow: none; padding: 5px 8px; }
+.nk-pc treeview.view header button:hover { background-color: #15203a; }
+.nk-pc treeview.view header button label { color: #9fb6da; font-weight: 400; }
 """
 
 FOLDERS = (
     (GLib.UserDirectory.DIRECTORY_DESKTOP, "user-desktop"),
-    (GLib.UserDirectory.DIRECTORY_DOCUMENTS, "folder-documents"),
     (GLib.UserDirectory.DIRECTORY_DOWNLOAD, "folder-download"),
+    (GLib.UserDirectory.DIRECTORY_DOCUMENTS, "folder-documents"),
     (GLib.UserDirectory.DIRECTORY_MUSIC, "folder-music"),
     (GLib.UserDirectory.DIRECTORY_PICTURES, "folder-pictures"),
     (GLib.UserDirectory.DIRECTORY_VIDEOS, "folder-videos"),
@@ -68,22 +111,21 @@ WINDOWS_DRIVE_HINT = (
     "If this is the Windows drive: Windows keeps it locked while it is only asleep. "
     "Start Windows, then hold Shift while you click Shut down, and try again from Nekos OS.")
 
-
-def fmt_size(count):
-    """A size the way Windows shows it (1 GB = 1024 MB, three figures), so the
-    same drive reads the same in both systems on a dual-boot PC."""
-    value = float(count)
-    for unit in ("bytes", "KB", "MB", "GB", "TB", "PB"):
-        if value < 1024 or unit == "PB":
-            break
-        value /= 1024
-    if unit == "bytes":
-        return "%d bytes" % count
-    if value >= 100:
-        return "%.0f %s" % (value, unit)
-    if value >= 10:
-        return "%.1f %s" % (value, unit)
-    return "%.2f %s" % (value, unit)
+FILE_MANAGER_XML = """
+<node>
+  <interface name="org.freedesktop.FileManager1">
+    <method name="ShowFolders">
+      <arg type="as" name="URIs" direction="in"/><arg type="s" name="StartupId" direction="in"/>
+    </method>
+    <method name="ShowItems">
+      <arg type="as" name="URIs" direction="in"/><arg type="s" name="StartupId" direction="in"/>
+    </method>
+    <method name="ShowItemProperties">
+      <arg type="as" name="URIs" direction="in"/><arg type="s" name="StartupId" direction="in"/>
+    </method>
+  </interface>
+</node>
+"""
 
 
 def device_size(device):
@@ -117,6 +159,25 @@ def release():
     return data
 
 
+def special_folders():
+    """[(Gio.File, name, icon name)] of Desktop, Downloads, Documents ... that exist."""
+    home = GLib.get_home_dir()
+    found = []
+    for kind, icon in FOLDERS:
+        path = GLib.get_user_special_dir(kind)
+        if path and path != home and os.path.isdir(path):
+            found.append((Gio.File.new_for_path(path), os.path.basename(path), icon))
+    return found
+
+
+def same(a, b):
+    """True if two places (Gio.File, or None for the Neko PC page) are the same."""
+    if a is None or b is None:
+        return a is b
+    return a.equal(b)
+
+
+# --- the Neko PC page: tiles for folders and drives ---------------------------------
 class Entry:
     """One tile: a folder, or a drive (opened or not)."""
 
@@ -202,31 +263,258 @@ class Tile(Gtk.FlowBoxChild):
         entry.info.set_text("%s free of %s" % (fmt_size(free), fmt_size(total)))
 
 
+def list_drives(monitor):
+    """Every drive to show, the Nekos OS one first."""
+    system = Gio.EmblemedIcon.new(Gio.ThemedIcon.new_with_default_fallbacks("drive-harddisk"),
+                                  Gio.Emblem.new(Gio.ThemedIcon.new("nekos-fox")))
+    found = [Entry("system", "Nekos OS (System)", system, root=Gio.File.new_for_path("/"))]
+    others = []
+    seen = set()
+    for volume in monitor.get_volumes():
+        mount = volume.get_mount()
+        root = mount.get_root() if mount else None
+        if root is not None and root.get_path() == "/":
+            continue
+        drive = volume.get_drive()
+        device = volume.get_identifier(Gio.VOLUME_IDENTIFIER_KIND_UNIX_DEVICE)
+        removable = bool(drive and (drive.is_removable() or drive.is_media_removable() or drive.can_eject()))
+        removable = removable or on_usb(device)
+        key = "volume:" + (volume.get_uuid() or device or volume.get_name())
+        if key in seen:
+            continue
+        seen.add(key)
+        name = volume.get_name()
+        if NO_LABEL.match(name):
+            # A drive nobody named: call it what Windows would.
+            name = "USB Drive" if removable else "Local Disk"
+        others.append(Entry(key, name, volume.get_icon(), root=root, volume=volume, mount=mount,
+                            removable=removable, size=device_size(device) if device else 0))
+    for mount in monitor.get_mounts():
+        if mount.get_volume() is not None or mount.is_shadowed():
+            continue
+        root = mount.get_root()
+        key = "mount:" + root.get_uri()
+        if key in seen:
+            continue
+        seen.add(key)
+        others.append(Entry(key, mount.get_name(), mount.get_icon(), root=root, mount=mount, removable=True))
+    others.sort(key=lambda e: (e.removable, e.name.lower()))
+    return found + others
+
+
+# --- one file or folder in the list ------------------------------------------------------
+class Item:
+    __slots__ = ("file", "uri", "name", "is_dir", "hidden", "size", "gicon", "picture", "mtime", "kind",
+                 "key", "thumb", "thumb_size")
+
+    def __init__(self, folder, info, in_bin):
+        self.file = folder.get_child(info.get_name())
+        self.uri = self.file.get_uri()
+        self.name = info.get_display_name() or info.get_name()
+        self.is_dir = info.get_file_type() == Gio.FileType.DIRECTORY
+        self.size = 0 if self.is_dir else info.get_size()
+        self.gicon = info.get_icon()
+        kind = info.get_content_type() or ""
+        self.mtime = info.get_attribute_uint64("time::modified")
+        if in_bin:
+            # In the Bin the two extra columns say where it was and when it went in.
+            self.hidden = False
+            self.picture = False
+            self.kind = os.path.dirname(info.get_attribute_byte_string("trash::orig-path") or "")
+            try:
+                stamp = info.get_attribute_string("trash::deletion-date") or ""
+                self.mtime = int(time.mktime(time.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S")))
+            except (ValueError, OverflowError):
+                pass
+        else:
+            self.hidden = info.get_is_hidden() or info.get_is_backup()
+            self.picture = kind.startswith("image/")
+            self.kind = "File folder" if self.is_dir else nf.kind_text(kind, self.name)
+        # Sorts "file 2" before "file 10": numbers are padded to the same width.
+        self.key = re.sub(r"\d+", lambda m: m.group().zfill(12), self.name.lower())
+        self.thumb = None
+        self.thumb_size = 0
+
+
 class Window(Gtk.ApplicationWindow):
-    def __init__(self, application):
-        super().__init__(application=application, title="Neko PC")
-        self.set_default_size(920, 620)
+    def __init__(self, app, location=None, select=None):
+        super().__init__(application=app, title="Neko PC")
+        self.app = app
+        conf = app.conf
+        self.set_default_size(int(conf.get("width", 980)), int(conf.get("height", 640)))
         self.set_icon_name("nekos-pc")
         self.set_wmclass("nekos-pc", "nekos-pc")
         ctx = self.get_style_context()
         ctx.add_class("nk")
         ctx.add_class("nk-pc")
-        ui.apply_css()
-        provider = Gtk.CssProvider()
-        provider.load_from_data(CSS)
-        Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
 
-        self.syncing = False
+        self.location = None        # None is the Neko PC page, otherwise a Gio.File
+        self.back = []
+        self.forward = []
+        self.generation = 0
+        self.items = []
+        self.rows = {}              # uri -> Gtk.TreeRowReference
+        self.view = conf.get("view", "icons") if conf.get("view") in ("large", "icons", "details") else "icons"
+        self.sort = conf.get("sort", "name") if conf.get("sort") in ("name", "time", "kind", "size") else "name"
+        self.descending = bool(conf.get("descending", False))
+        self.show_hidden = bool(conf.get("hidden", False))
+        self.dir_monitor = None
+        self.reload_id = 0
         self.rebuild_id = 0
-        self.monitor = Gio.VolumeMonitor.get()
+        self.note_id = 0
+        self.syncing = False
+        self.tree_defer = None
+        self.volumes = Gio.VolumeMonitor.get()
+        self.handlers = []
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.add(outer)
+        outer.pack_start(self.build_bar(), False, False, 0)
+        self.cmd = self.build_commands()
+        outer.pack_start(self.cmd, False, False, 0)
 
-        # --- heading -----------------------------------------------------------
+        middle = Gtk.Box()
+        outer.pack_start(middle, True, True, 0)
+        middle.pack_start(self.build_places(), False, False, 0)
+        self.pages = Gtk.Stack()
+        self.pages.add_named(self.build_pc_page(), "pc")
+        self.pages.add_named(self.build_files_page(), "files")
+        middle.pack_start(self.pages, True, True, 0)
+
+        foot = Gtk.Box(spacing=12)
+        foot.get_style_context().add_class("nk-pc-foot")
+        self.count = label("", "nk-dim", "nk-small")
+        self.count.set_margin_start(18)
+        self.count.set_margin_top(7)
+        self.count.set_margin_bottom(7)
+        foot.pack_start(self.count, False, False, 0)
+        self.note = label(HINT, "nk-dim", "nk-small", xalign=1.0, ellipsize=True)
+        self.note.set_margin_end(18)
+        foot.pack_end(self.note, True, True, 0)
+        outer.pack_start(foot, False, False, 0)
+
+        self.fill_folders()
+        self.fill_drives()
+        self.fill_places()
+        for signal in ("mount-added", "mount-removed", "mount-changed", "volume-added", "volume-removed",
+                       "volume-changed", "drive-connected", "drive-disconnected", "drive-changed"):
+            self.handlers.append(self.volumes.connect(signal, self.on_volumes))
+        self.tick_id = GLib.timeout_add_seconds(4, self.on_tick)
+        self.connect("key-press-event", self.on_key)
+        self.connect("button-press-event", self.on_window_button)
+        self.connect("destroy", self.on_destroy)
+        self.connect("configure-event", self.on_configure)
+
+        self.location = location
+        self.show_all()
+        self.show_location(select)
+
+    # --- building the window -------------------------------------------------------
+    def tool(self, icon, tip, handler):
+        button = Gtk.Button()
+        button.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
+        button.get_style_context().add_class("nk-flat")
+        button.set_tooltip_text(tip)
+        button.set_can_focus(False)
+        button.connect("clicked", lambda _b: handler())
+        return button
+
+    def build_bar(self):
+        bar = Gtk.Box(spacing=4)
+        bar.get_style_context().add_class("nk-pc-bar")
+        bar.set_border_width(8)
+        self.back_button = self.tool("go-previous-symbolic", "Back (Alt+Left)", self.go_back)
+        self.forward_button = self.tool("go-next-symbolic", "Forward (Alt+Right)", self.go_forward)
+        self.up_button = self.tool("go-up-symbolic", "Up (Alt+Up)", self.go_up)
+        for button in (self.back_button, self.forward_button, self.up_button):
+            bar.pack_start(button, False, False, 0)
+
+        self.address = Gtk.Stack()
+        self.address.set_margin_start(6)
+        self.address.set_margin_end(6)
+        frame = Gtk.EventBox()
+        frame.get_style_context().add_class("nk-pc-address")
+        frame.set_tooltip_text("Click the empty part to type an address (Ctrl+L)")
+        frame.connect("button-press-event", lambda _w, e: self.edit_address() if e.button == 1 else False)
+        self.crumb_box = Gtk.Box(spacing=0)
+        self.crumb_box.set_border_width(2)
+        frame.add(self.crumb_box)
+        self.address.add_named(frame, "crumbs")
+        self.path_entry = Gtk.Entry()
+        self.path_entry.connect("activate", self.on_address)
+        self.path_entry.connect("key-press-event", self.on_address_key)
+        self.path_entry.connect("focus-out-event", lambda *_a: self.address.set_visible_child_name("crumbs"))
+        self.address.add_named(self.path_entry, "entry")
+        bar.pack_start(self.address, True, True, 0)
+
+        bar.pack_start(self.tool("view-refresh-symbolic", "Refresh (F5)", self.refresh), False, False, 0)
+        self.search = Gtk.SearchEntry()
+        self.search.set_placeholder_text("Search this folder")
+        self.search.set_width_chars(22)
+        self.search.connect("search-changed", self.on_search)
+        self.search.connect("stop-search", lambda _e: self.end_search())
+        bar.pack_start(self.search, False, False, 0)
+        return bar
+
+    def command(self, text, handler, tip=None):
+        button = ui.button(text, "nk-flat", handler=lambda _b: handler(), tooltip=tip)
+        button.set_can_focus(False)
+        button.set_no_show_all(True)
+        return button
+
+    def build_commands(self):
+        bar = Gtk.Box(spacing=2)
+        bar.get_style_context().add_class("nk-pc-cmd")
+        bar.set_border_width(4)
+        self.cmd_new = self.command("New folder", self.new_folder, "Make a new folder here (Ctrl+Shift+N)")
+        self.cmd_paste = self.command("Paste", self.paste, "Paste what you cut or copied (Ctrl+V)")
+        self.cmd_empty = self.command("Empty the Bin", self.empty_bin, "Permanently delete everything in the Bin")
+        self.cmd_restore = self.command("Restore", self.restore, "Put the picked items back where they were")
+        self.cmd_remove = self.command("Remove safely", self.remove_current, "Make this drive safe to take out")
+        for button in (self.cmd_new, self.cmd_paste, self.cmd_empty, self.cmd_restore, self.cmd_remove):
+            bar.pack_start(button, False, False, 0)
+        self.view_buttons = {}
+        box = Gtk.Box(spacing=2)
+        for name, icon, tip in (("large", "view-grid-symbolic", "Large icons"),
+                                ("icons", "view-app-grid-symbolic", "Medium icons"),
+                                ("details", "view-list-symbolic", "Details")):
+            button = Gtk.ToggleButton()
+            button.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
+            button.get_style_context().add_class("nk-flat")
+            button.set_tooltip_text(tip)
+            button.set_can_focus(False)
+            button.connect("clicked", self.on_view_button, name)
+            box.pack_start(button, False, False, 0)
+            self.view_buttons[name] = button
+        bar.pack_end(box, False, False, 4)
+        return bar
+
+    def build_places(self):
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_size_request(196, -1)
+        scroller.get_style_context().add_class("nk-pc-places")
+        self.places_pane = scroller
+        self.places = Gtk.ListBox()
+        self.places.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.places.set_activate_on_single_click(True)
+        self.places.connect("row-activated", self.on_place)
+        self.places.connect("button-press-event", self.on_place_button)
+        scroller.add(self.places)
+        return scroller
+
+    def build_pc_page(self):
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        body.set_margin_start(18)
+        body.set_margin_end(18)
+        body.set_margin_bottom(14)
+        scroller.add(body)
+
         head = Gtk.Box(spacing=14)
-        head.set_border_width(18)
+        head.set_margin_top(16)
+        head.set_margin_bottom(4)
         head.pack_start(ui.icon("nekos-pc", 44, "computer"), False, False, 0)
         words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
         words.set_valign(Gtk.Align.CENTER)
@@ -237,45 +525,12 @@ class Window(Gtk.ApplicationWindow):
             about += "   -   Nekos OS %s" % facts["NEKOS_VERSION"]
         words.pack_start(label(about, "nk-dim", "nk-small"), False, False, 0)
         head.pack_start(words, True, True, 0)
-        outer.pack_start(head, False, False, 0)
-
-        # --- the two groups ----------------------------------------------------
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        body.set_margin_start(18)
-        body.set_margin_end(18)
-        body.set_margin_bottom(14)
-        scroller.add(body)
-        outer.pack_start(scroller, True, True, 0)
+        body.pack_start(head, False, False, 0)
 
         self.folders_title, self.folders_box = self.group(body, "Folders")
         self.drives_title, self.drives_box = self.group(body, "Devices and drives")
+        return scroller
 
-        # --- foot ----------------------------------------------------------------
-        foot = Gtk.Box(spacing=12)
-        foot.get_style_context().add_class("nk-pc-foot")
-        self.count = label("", "nk-dim", "nk-small")
-        self.count.set_margin_start(18)
-        self.count.set_margin_top(7)
-        self.count.set_margin_bottom(7)
-        foot.pack_start(self.count, False, False, 0)
-        self.note = label(HINT, "nk-dim", "nk-small", xalign=1.0, ellipsize=True)
-        self.note_id = 0
-        self.note.set_margin_end(18)
-        foot.pack_end(self.note, True, True, 0)
-        outer.pack_start(foot, False, False, 0)
-
-        self.fill_folders()
-        self.fill_drives()
-
-        for signal in ("mount-added", "mount-removed", "mount-changed", "volume-added", "volume-removed",
-                       "volume-changed", "drive-connected", "drive-disconnected", "drive-changed"):
-            self.monitor.connect(signal, self.on_monitor)
-        GLib.timeout_add_seconds(4, self.on_tick)
-        self.connect("key-press-event", self.on_key)
-
-    # --- building ----------------------------------------------------------------
     def group(self, parent, title):
         """A heading with a line to the right, as in "Devices and drives (3)"."""
         head = Gtk.Box(spacing=10)
@@ -296,141 +551,562 @@ class Window(Gtk.ApplicationWindow):
         box.set_valign(Gtk.Align.START)
         box.set_selection_mode(Gtk.SelectionMode.SINGLE)
         box.set_activate_on_single_click(False)
-        box.connect("child-activated", lambda _box, child: self.open(child.entry))
-        box.connect("selected-children-changed", self.on_selected)
-        box.connect("button-press-event", self.on_button)
+        box.connect("child-activated", lambda _box, child: self.open_entry(child.entry))
+        box.connect("selected-children-changed", self.on_tile_selected)
+        box.connect("button-press-event", self.on_tile_button)
         parent.pack_start(box, False, False, 0)
         return text, box
 
-    def fill_folders(self):
-        home = GLib.get_home_dir()
-        count = 0
-        for kind, icon in FOLDERS:
-            path = GLib.get_user_special_dir(kind)
-            if not path or path == home or not os.path.isdir(path):
-                continue
-            entry = Entry("folder:" + path, os.path.basename(path), Gio.ThemedIcon.new_with_default_fallbacks(icon),
-                          root=Gio.File.new_for_path(path), kind="folder")
-            self.folders_box.add(Tile(entry))
-            count += 1
-        self.folders_title.set_text("Folders (%d)" % count)
-        self.folders = count
+    def build_files_page(self):
+        self.store = Gtk.ListStore(GdkPixbuf.Pixbuf, str, object, str, GdkPixbuf.Pixbuf, str, str, str)
+        targets = [Gtk.TargetEntry.new("text/uri-list", 0, 0)]
+        actions = Gdk.DragAction.COPY | Gdk.DragAction.MOVE
 
-    def drives(self):
-        """Every drive to show, the Nekos OS one first."""
-        system = Gio.EmblemedIcon.new(Gio.ThemedIcon.new_with_default_fallbacks("drive-harddisk"),
-                                      Gio.Emblem.new(Gio.ThemedIcon.new("nekos-fox")))
-        found = [Entry("system", "Nekos OS (System)", system, root=Gio.File.new_for_path("/"))]
-        others = []
-        seen = set()
-        for volume in self.monitor.get_volumes():
-            mount = volume.get_mount()
-            root = mount.get_root() if mount else None
-            if root is not None and root.get_path() == "/":
-                continue
-            drive = volume.get_drive()
-            device = volume.get_identifier(Gio.VOLUME_IDENTIFIER_KIND_UNIX_DEVICE)
-            removable = bool(drive and (drive.is_removable() or drive.is_media_removable() or drive.can_eject()))
-            removable = removable or on_usb(device)
-            key = "volume:" + (volume.get_uuid() or device or volume.get_name())
-            if key in seen:
-                continue
-            seen.add(key)
-            name = volume.get_name()
-            if NO_LABEL.match(name):
-                # A drive nobody named: call it what Windows would.
-                name = "USB Drive" if removable else "Local Disk"
-            others.append(Entry(key, name, volume.get_icon(), root=root, volume=volume, mount=mount,
-                                removable=removable, size=device_size(device) if device else 0))
-        for mount in self.monitor.get_mounts():
-            if mount.get_volume() is not None or mount.is_shadowed():
-                continue
-            root = mount.get_root()
-            key = "mount:" + root.get_uri()
-            if key in seen:
-                continue
-            seen.add(key)
-            others.append(Entry(key, mount.get_name(), mount.get_icon(), root=root, mount=mount, removable=True))
-        others.sort(key=lambda e: (e.removable, e.name.lower()))
-        return found + others
+        # Icons.
+        self.icons = Gtk.IconView(model=self.store)
+        self.icons.set_selection_mode(Gtk.SelectionMode.MULTIPLE)
+        self.icons.set_item_padding(5)
+        self.icons.set_column_spacing(2)
+        self.icons.set_row_spacing(2)
+        self.icons.set_margin(10)
+        self.icon_cell = Gtk.CellRendererPixbuf()
+        self.icons.pack_start(self.icon_cell, False)
+        self.icons.add_attribute(self.icon_cell, "pixbuf", COL_PIX)
+        self.text_cell = Gtk.CellRendererText()
+        self.text_cell.set_property("alignment", Pango.Alignment.CENTER)
+        self.text_cell.set_property("wrap-mode", Pango.WrapMode.WORD_CHAR)
+        self.text_cell.set_property("xalign", 0.5)
+        self.text_cell.set_property("yalign", 0.0)
+        self.icons.pack_start(self.text_cell, False)
+        self.icons.add_attribute(self.text_cell, "text", COL_LABEL)
+        self.icons.connect("item-activated", lambda _v, path: self.activate(self.store[path][COL_ITEM]))
+        self.icons.connect("selection-changed", lambda _v: self.update_status())
 
-    def fill_drives(self):
-        chosen = None
-        picked = self.drives_box.get_selected_children()
-        if picked:
-            chosen = picked[0].entry.key
-        for child in self.drives_box.get_children():
-            self.drives_box.remove(child)
-        entries = self.drives()
-        for entry in entries:
-            tile = Tile(entry)
-            self.drives_box.add(tile)
-            tile.show_all()
-            tile.refresh()
-            if entry.key == chosen:
-                self.drives_box.select_child(tile)
-        self.drives_title.set_text("Devices and drives (%d)" % len(entries))
-        total = self.folders + len(entries)
-        self.count.set_text("%d items" % total)
+        # Details.
+        self.tree = Gtk.TreeView(model=self.store)
+        self.tree.set_rubber_banding(True)
+        self.tree.set_enable_search(False)
+        self.tree.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)
+        self.columns = {}
+        column = Gtk.TreeViewColumn("Name")
+        cell = Gtk.CellRendererPixbuf()
+        cell.set_property("xpad", 4)
+        column.pack_start(cell, False)
+        column.add_attribute(cell, "pixbuf", COL_SMALL)
+        cell = Gtk.CellRendererText()
+        cell.set_property("ellipsize", Pango.EllipsizeMode.END)
+        cell.set_property("ypad", 4)
+        column.pack_start(cell, True)
+        column.add_attribute(cell, "text", COL_NAME)
+        column.set_expand(True)
+        column.set_min_width(220)
+        self.add_column("name", column)
+        for key, title, col, width in (("time", "Date modified", COL_TIME, 160), ("kind", "Type", COL_KIND, 190),
+                                       ("size", "Size", COL_SIZE, 100)):
+            cell = Gtk.CellRendererText()
+            cell.set_property("ellipsize", Pango.EllipsizeMode.END)
+            cell.set_property("foreground", "#9fb6da")
+            if key == "size":
+                cell.set_property("xalign", 1.0)
+                cell.set_property("xpad", 10)
+            column = Gtk.TreeViewColumn(title, cell, text=col)
+            column.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
+            column.set_fixed_width(width)
+            self.add_column(key, column)
+        self.tree.connect("row-activated", lambda _v, path, _c: self.activate(self.store[path][COL_ITEM]))
+        self.tree.get_selection().connect("changed", lambda _s: self.update_status())
+        self.tree.connect("button-release-event", self.on_tree_release)
 
-    # --- keeping up to date ----------------------------------------------------------
-    def on_monitor(self, *_args):
-        # Plugging a drive in sends several signals in a row: rebuild once.
-        if not self.rebuild_id:
-            self.rebuild_id = GLib.timeout_add(350, self.on_rebuild)
+        self.views = Gtk.Stack()
+        for name, widget in (("icons", self.icons), ("details", self.tree)):
+            widget.connect("button-press-event", self.on_view_button_press)
+            widget.enable_model_drag_source(Gdk.ModifierType.BUTTON1_MASK, targets, actions)
+            widget.drag_dest_set(Gtk.DestDefaults(0), targets, actions)
+            widget.connect("drag-begin", self.on_drag_begin)
+            widget.connect("drag-end", self.on_drag_end)
+            widget.connect("drag-data-get", self.on_drag_get)
+            widget.connect("drag-motion", self.on_drag_motion)
+            widget.connect("drag-leave", self.on_drag_leave)
+            widget.connect("drag-drop", self.on_drag_drop)
+            widget.connect("drag-data-received", self.on_drag_received)
+            scroller = Gtk.ScrolledWindow()
+            scroller.set_policy(Gtk.PolicyType.AUTOMATIC if name == "details" else Gtk.PolicyType.NEVER,
+                                Gtk.PolicyType.AUTOMATIC)
+            scroller.add(widget)
+            self.views.add_named(scroller, name)
+        overlay = Gtk.Overlay()
+        overlay.add(self.views)
+        self.empty = label("", "nk-pc-empty", xalign=0.5)
+        self.empty.set_halign(Gtk.Align.CENTER)
+        self.empty.set_valign(Gtk.Align.START)
+        self.empty.set_margin_top(60)
+        self.empty.set_no_show_all(True)
+        overlay.add_overlay(self.empty)
+        overlay.set_overlay_pass_through(self.empty, True)
+        return overlay
 
-    def on_rebuild(self):
-        self.rebuild_id = 0
-        self.fill_drives()
-        return False
+    def add_column(self, key, column):
+        column.set_resizable(True)
+        column.set_clickable(True)
+        column.connect("clicked", lambda _c: self.sort_by(key, toggle=True))
+        self.tree.append_column(column)
+        self.columns[key] = column
 
-    def on_tick(self):
-        for tile in self.drives_box.get_children():
-            tile.refresh()
-        return True
+    # --- where we are -------------------------------------------------------------------
+    def in_bin(self):
+        return nf.is_trash(self.location)
 
-    # --- selecting and opening ---------------------------------------------------------
-    def on_selected(self, box):
-        if self.syncing or not box.get_selected_children():
+    def go(self, location, select=None):
+        """Show another place in this window, remembering where we came from."""
+        if same(location, self.location):
+            if select:
+                self.select_uris(select)
             return
-        other = self.drives_box if box is self.folders_box else self.folders_box
-        self.syncing = True
-        other.unselect_all()
-        self.syncing = False
+        self.back.append(self.location)
+        del self.back[:-60]
+        self.forward.clear()
+        self.location = location
+        self.show_location(select)
 
-    def on_key(self, _widget, event):
-        if event.keyval == Gdk.KEY_F5:
+    def go_back(self):
+        if self.back:
+            self.forward.append(self.location)
+            self.location = self.back.pop()
+            self.show_location()
+
+    def go_forward(self):
+        if self.forward:
+            self.back.append(self.location)
+            self.location = self.forward.pop()
+            self.show_location()
+
+    def parent_of(self, location):
+        """The place one step up, or None for the Neko PC page."""
+        if location is None or nf.is_trash(location) or location.get_path() == "/":
+            return None
+        if location.get_uri() in self.mount_roots():
+            return None
+        return location.get_parent()
+
+    def go_up(self):
+        if self.location is not None:
+            self.go(self.parent_of(self.location), select=[self.location.get_uri()])
+
+    def refresh(self):
+        if self.location is None:
             self.fill_drives()
-            return True
-        if event.keyval == Gdk.KEY_w and event.state & Gdk.ModifierType.CONTROL_MASK:
-            self.close()
-            return True
+            self.fill_places()
+        else:
+            nf._icons.clear()
+            self.load(keep=True)
+
+    def mount_roots(self):
+        """{address: name} of every opened drive other than the system one."""
+        roots = {}
+        for mount in self.volumes.get_mounts():
+            root = mount.get_root()
+            if root.get_path() != "/":
+                name = mount.get_name()
+                roots[root.get_uri()] = "USB Drive" if NO_LABEL.match(name) else name
+        return roots
+
+    def crumbs(self):
+        """The address as steps: [(name, place)], starting at Neko PC."""
+        steps = [("Neko PC", None)]
+        location = self.location
+        if location is None:
+            return steps
+        if nf.is_trash(location):
+            steps.append(("Bin", Gio.File.new_for_uri(TRASH)))
+            return steps
+        named = {folder.get_uri(): name for folder, name, _icon in special_folders()}
+        named[Gio.File.new_for_path(GLib.get_home_dir()).get_uri()] = "Home"
+        named.update(self.mount_roots())
+        named["file:///"] = "Nekos OS (System)"
+        chain = []
+        current = location
+        while current is not None:
+            name = named.get(current.get_uri())
+            if name:
+                steps.append((name, current))
+                break
+            chain.append(current)
+            current = current.get_parent()
+        for folder in reversed(chain):
+            steps.append((folder.get_basename() or folder.get_uri(), folder))
+        return steps
+
+    def show_location(self, select=None):
+        """Bring the whole window in line with self.location."""
+        self.generation += 1
+        self.stop_monitor()
+        self.app.previews.clear()
+        location = self.location
+        steps = self.crumbs()
+        self.set_title(steps[-1][0])
+        for child in self.crumb_box.get_children():
+            self.crumb_box.remove(child)
+        for index, (name, place) in enumerate(steps):
+            if index:
+                self.crumb_box.pack_start(label("▸", "nk-pc-sep"), False, False, 2)
+            button = Gtk.Button(label=name)
+            button.get_style_context().add_class("nk-pc-crumb")
+            button.set_can_focus(False)
+            button.connect("clicked", lambda _b, p=place: self.go(p))
+            self.crumb_box.pack_start(button, False, False, 0)
+        self.crumb_box.show_all()
+        self.address.set_visible_child_name("crumbs")
+        self.back_button.set_sensitive(bool(self.back))
+        self.forward_button.set_sensitive(bool(self.forward))
+        self.up_button.set_sensitive(location is not None)
+        self.sync_places()
+        self.update_commands()
+        if self.search.get_text():
+            self.syncing = True
+            self.search.set_text("")
+            self.syncing = False
+        self.search.set_sensitive(location is not None)
+        self.unsay()
+        if location is None:
+            self.pages.set_visible_child_name("pc")
+            self.fill_drives()
+            self.folders_box.unselect_all()
+            self.drives_box.unselect_all()
+            self.set_focus(None)
+            return
+        self.pages.set_visible_child_name("files")
+        self.columns["time"].set_title("Date deleted" if self.in_bin() else "Date modified")
+        self.columns["kind"].set_title("Original location" if self.in_bin() else "Type")
+        self.store.clear()
+        self.rows = {}
+        self.items = []
+        self.empty.hide()
+        self.apply_view()
+        self.load(select=select)
+
+    def update_commands(self):
+        location = self.location
+        in_bin = self.in_bin()
+        self.cmd.set_visible(location is not None)
+        self.cmd_new.set_visible(location is not None and not in_bin)
+        self.cmd_paste.set_visible(location is not None and not in_bin)
+        self.cmd_empty.set_visible(in_bin)
+        self.cmd_restore.set_visible(in_bin)
+        self.cmd_remove.set_visible(self.current_drive() is not None)
+        # The Bin shows what is in the Bin and nothing else: no list of
+        # folders and drives beside it. (Back and Up lead out of it.)
+        self.places_pane.set_visible(not in_bin)
+
+    def current_drive(self):
+        """The removable drive this folder is on, as an Entry, or None."""
+        if self.location is None or self.in_bin():
+            return None
+        for entry in list_drives(self.volumes):
+            if entry.removable and entry.root is not None and (
+                    self.location.equal(entry.root) or self.location.has_prefix(entry.root)):
+                return entry
+        return None
+
+    # --- reading a folder -----------------------------------------------------------------
+    def load(self, select=None, keep=False):
+        location = self.location
+        if location is None:
+            return
+        selected = select
+        scroll = None
+        if keep:
+            selected = selected or [item.uri for item in self.selected()]
+            scroll = self.scroller().get_vadjustment().get_value()
+        data = (self.generation, selected, scroll)
+        location.enumerate_children_async(ATTRS, Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, None,
+                                          self.on_enumerate, data, [])
+
+    def on_enumerate(self, location, result, data, found):
+        if data[0] != self.generation:
+            return
+        try:
+            children = location.enumerate_children_finish(result)
+        except GLib.Error as err:
+            self.load_failed(err)
+            return
+        children.next_files_async(300, GLib.PRIORITY_DEFAULT, None, self.on_files, data, found)
+
+    def on_files(self, children, result, data, found):
+        if data[0] != self.generation:
+            return
+        try:
+            infos = children.next_files_finish(result)
+        except GLib.Error as err:
+            self.load_failed(err)
+            return
+        if infos:
+            in_bin = self.in_bin()
+            found.extend(Item(self.location, info, in_bin) for info in infos)
+            children.next_files_async(300, GLib.PRIORITY_DEFAULT, None, self.on_files, data, found)
+            return
+        children.close_async(GLib.PRIORITY_DEFAULT, None, None)
+        # Previews already made are kept for files that have not changed.
+        old = {item.uri: item for item in self.items}
+        for item in found:
+            before = old.get(item.uri)
+            if before is not None and before.thumb is not None and before.mtime == item.mtime:
+                item.thumb, item.thumb_size = before.thumb, before.thumb_size
+        self.items = found
+        self.fill_store(data[1])
+        if data[2] is not None:
+            GLib.idle_add(self.scroller().get_vadjustment().set_value, data[2])
+        self.start_monitor()
+
+    def load_failed(self, err):
+        name = nf.place_name(self.location)
+        if self.back:
+            self.location = self.back.pop()
+        else:
+            self.location = None
+        self.show_location()
+        nf.message(self, "\"%s\" could not be opened." % name, err.message)
+
+    def start_monitor(self):
+        if self.dir_monitor is not None or self.location is None:
+            return
+        try:
+            self.dir_monitor = self.location.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            self.dir_monitor.connect("changed", self.on_changed)
+        except GLib.Error:
+            self.dir_monitor = None
+
+    def stop_monitor(self):
+        if self.dir_monitor is not None:
+            self.dir_monitor.cancel()
+            self.dir_monitor = None
+        if self.reload_id:
+            GLib.source_remove(self.reload_id)
+            self.reload_id = 0
+
+    def on_changed(self, *_args):
+        self.reload_soon()
+
+    def reload_soon(self, delay=450):
+        if not self.reload_id:
+            self.reload_id = GLib.timeout_add(delay, self.on_reload)
+
+    def on_reload(self):
+        self.reload_id = 0
+        self.load(keep=True)
         return False
 
-    def on_button(self, box, event):
-        if event.button != 3:
+    # --- showing the list -------------------------------------------------------------------
+    def scroller(self):
+        return self.views.get_visible_child()
+
+    def icon_size(self):
+        return SIZES.get(self.view, 64)
+
+    def apply_view(self):
+        """Switch between icons and details, and set the icon size."""
+        details = self.view == "details"
+        self.views.set_visible_child_name("details" if details else "icons")
+        size = self.icon_size()
+        self.icon_cell.set_fixed_size(size + 8, size + 6)
+        width = 112 if size <= 64 else 136
+        self.text_cell.set_property("wrap-width", width)
+        self.icons.set_item_width(width)
+        self.syncing = True
+        for name, button in self.view_buttons.items():
+            button.set_active(name == self.view)
+        self.syncing = False
+        for key, column in self.columns.items():
+            column.set_sort_indicator(key == self.sort)
+            column.set_sort_order(Gtk.SortType.DESCENDING if self.descending else Gtk.SortType.ASCENDING)
+
+    def set_view(self, view):
+        if view == self.view:
+            self.apply_view()
+            return
+        selected = [item.uri for item in self.selected()]
+        self.view = view
+        self.app.conf["view"] = view
+        self.apply_view()
+        self.fill_store(selected)
+
+    def on_view_button(self, button, name):
+        if not self.syncing:
+            self.set_view(name)
+
+    def sort_by(self, key, toggle=False, descending=None):
+        if descending is not None:
+            self.descending = descending
+        elif toggle and key == self.sort:
+            self.descending = not self.descending
+        elif key != self.sort:
+            # Newest and biggest first is what is wanted from those two.
+            self.descending = key in ("time", "size")
+        self.sort = key
+        self.app.conf["sort"] = key
+        self.app.conf["descending"] = self.descending
+        self.apply_view()
+        self.fill_store([item.uri for item in self.selected()])
+
+    def sorted_items(self):
+        text = self.search.get_text().strip().lower()
+        shown = [item for item in self.items
+                 if (self.show_hidden or not item.hidden) and (not text or text in item.name.lower())]
+        if self.sort == "size":
+            shown.sort(key=lambda i: (i.size, i.key), reverse=self.descending)
+        elif self.sort == "time":
+            shown.sort(key=lambda i: (i.mtime, i.key), reverse=self.descending)
+        elif self.sort == "kind":
+            shown.sort(key=lambda i: (i.kind.lower(), i.key), reverse=self.descending)
+        else:
+            shown.sort(key=lambda i: i.key, reverse=self.descending)
+        shown.sort(key=lambda i: not i.is_dir)      # folders first, in the same order
+        return shown
+
+    def fill_store(self, select=None):
+        size = self.icon_size()
+        icons = self.view != "details"
+        in_bin = self.in_bin()
+        shown = self.sorted_items()
+        self.store.clear()
+        self.rows = {}
+        for item in shown:
+            fallback = "folder" if item.is_dir else "text-x-generic"
+            big = None
+            if icons:
+                if item.thumb is not None and item.thumb_size == size:
+                    big = item.thumb
+                else:
+                    big = nf.load_icon(item.gicon, size, fallback)
+            name = item.name
+            text = name if len(name) <= 46 else name[:30] + "…" + name[-14:]
+            row = self.store.append([big, text, item, name, nf.load_icon(item.gicon, 20, fallback),
+                                     nf.fmt_date(item.mtime), item.kind,
+                                     "" if item.is_dir else fmt_size(item.size)])
+            self.rows[item.uri] = Gtk.TreeRowReference.new(self.store, self.store.get_path(row))
+            if icons and item.picture and not (item.thumb is not None and item.thumb_size == size):
+                path = item.file.get_path()
+                if path:
+                    self.app.previews.want(path, size, self.on_preview, self.generation, item, size)
+        if not shown:
+            if self.search.get_text().strip():
+                self.empty.set_text("Nothing here matches your search.")
+            elif in_bin:
+                self.empty.set_text("The Bin is empty.")
+            elif self.items:
+                self.empty.set_text("This folder only has hidden files (Ctrl+H shows them).")
+            else:
+                self.empty.set_text("This folder is empty.")
+            self.empty.show()
+        else:
+            self.empty.hide()
+        if select:
+            self.select_uris(select)
+        self.update_status()
+
+    def on_preview(self, pix, generation, item, size):
+        if generation != self.generation or size != self.icon_size():
             return False
-        child = box.get_child_at_pos(int(event.x), int(event.y))
-        if child is None:
-            return False
-        box.select_child(child)
-        entry = child.entry
-        menu = Gtk.Menu()
-        menu.get_style_context().add_class("nk-pc-menu")
-        item = Gtk.MenuItem(label="Open")
-        item.connect("activate", lambda _i: self.open(entry))
-        menu.append(item)
-        if entry.kind == "drive" and entry.removable and (entry.volume or entry.mount):
-            item = Gtk.MenuItem(label="Remove safely" if entry.volume else "Disconnect")
-            item.connect("activate", lambda _i: self.remove(entry))
-            menu.append(item)
-        menu.show_all()
-        menu.attach_to_widget(child, None)
-        menu.popup_at_pointer(event)
-        return True
+        item.thumb, item.thumb_size = pix, size
+        ref = self.rows.get(item.uri)
+        if ref is not None and ref.valid() and self.view != "details":
+            self.store[ref.get_path()][COL_PIX] = pix
+        return False
+
+    def on_search(self, _entry):
+        if not self.syncing and self.location is not None:
+            self.fill_store()
+
+    def end_search(self):
+        self.search.set_text("")
+        self.focus_view()
+
+    def focus_view(self):
+        if self.location is not None:
+            (self.tree if self.view == "details" else self.icons).grab_focus()
+
+    # --- what is picked ---------------------------------------------------------------------
+    def selected_paths(self):
+        if self.location is None:
+            return []
+        if self.view == "details":
+            _model, paths = self.tree.get_selection().get_selected_rows()
+        else:
+            paths = self.icons.get_selected_items()
+        return sorted(paths)
+
+    def selected(self):
+        """The picked items, top to bottom."""
+        return [self.store[path][COL_ITEM] for path in self.selected_paths()]
+
+    def unselect_all(self):
+        self.tree.get_selection().unselect_all()
+        self.icons.unselect_all()
+
+    def select_uris(self, uris):
+        self.unselect_all()
+        first = None
+        for uri in uris:
+            ref = self.rows.get(uri)
+            if ref is None or not ref.valid():
+                continue
+            path = ref.get_path()
+            if self.view == "details":
+                self.tree.get_selection().select_path(path)
+            else:
+                self.icons.select_path(path)
+            first = first or path
+        if first is not None:
+            if self.view == "details":
+                self.tree.scroll_to_cell(first, None, False, 0, 0)
+                self.tree.set_cursor(first, None, False)
+                for uri in uris:        # set_cursor leaves only one picked
+                    ref = self.rows.get(uri)
+                    if ref is not None and ref.valid():
+                        self.tree.get_selection().select_path(ref.get_path())
+            else:
+                self.icons.scroll_to_path(first, False, 0, 0)
+                self.icons.set_cursor(first, None, False)
+
+    def select_all(self):
+        if self.view == "details":
+            self.tree.get_selection().select_all()
+        else:
+            self.icons.select_all()
+
+    def update_status(self):
+        if self.location is None:
+            return
+        picked = self.selected()
+        if picked:
+            text = nf.plural(len(picked), "item") + " selected"
+            if not any(item.is_dir for item in picked):
+                text += "   %s" % fmt_size(sum(item.size for item in picked))
+        else:
+            shown = len(self.store)
+            text = nf.plural(shown, "item")
+            hidden = sum(1 for item in self.items if item.hidden)
+            if hidden and not self.show_hidden:
+                text += "   (%d hidden)" % hidden
+        self.count.set_text(text)
+        if not self.note_id:
+            self.note.set_text(self.free_text())
+
+    def free_text(self):
+        if self.location is None:
+            return HINT
+        if self.in_bin():
+            return "Restore puts things back where they were."
+        try:
+            info = self.location.query_filesystem_info("filesystem::size,filesystem::free", None)
+            total = info.get_attribute_uint64("filesystem::size")
+            if total:
+                return "%s free of %s" % (fmt_size(info.get_attribute_uint64("filesystem::free")), fmt_size(total))
+        except GLib.Error:
+            pass
+        return ""
 
     def say(self, text, seconds=8):
-        """Show a line at the bottom for a while, then the usual hint again."""
+        """Show a line at the bottom for a while, then the usual one again."""
         if self.note_id:
             GLib.source_remove(self.note_id)
             self.note_id = 0
@@ -442,18 +1118,378 @@ class Window(Gtk.ApplicationWindow):
         if self.note_id:
             GLib.source_remove(self.note_id)
         self.note_id = 0
-        self.note.set_text(HINT)
+        self.note.set_text(self.free_text())
         return False
 
-    def launch(self, location):
-        try:
-            Gio.AppInfo.launch_default_for_uri(location.get_uri(), self.get_display().get_app_launch_context())
-        except GLib.Error as err:
-            self.problem("That could not be opened.", err.message)
+    # --- doing things with files ----------------------------------------------------------------
+    def activate(self, item):
+        if self.in_bin():
+            nf.properties(self, item.file)
+        elif item.is_dir:
+            self.go(item.file)
+        else:
+            nf.open_file(self, item.file)
 
-    def open(self, entry):
+    def open_many(self, items):
+        for item in items:
+            if not item.is_dir:
+                nf.open_file(self, item.file)
+
+    def done(self):
+        """Called when a copy, move or delete has finished."""
+        if self.location is not None:
+            self.reload_soon(100)
+        self.fill_places()
+
+    def writable(self):
+        return self.location is not None and not self.in_bin()
+
+    def new_folder(self):
+        if self.writable():
+            made = nf.new_folder(self, self.location)
+            if made is not None:
+                self.load(select=[made.get_uri()], keep=True)
+
+    def new_text(self):
+        if self.writable():
+            made = nf.new_text(self, self.location)
+            if made is not None:
+                self.load(select=[made.get_uri()], keep=True)
+
+    def rename(self):
+        picked = self.selected()
+        if len(picked) == 1 and self.writable():
+            renamed = nf.rename(self, picked[0].file)
+            if renamed is not None:
+                self.load(select=[renamed.get_uri()], keep=True)
+
+    def delete(self, for_good=False):
+        picked = self.selected()
+        if picked:
+            nf.delete(self, [item.file for item in picked], done=self.done, for_good=for_good or self.in_bin())
+
+    def copy(self, cut=False):
+        picked = self.selected()
+        if picked and not self.in_bin():
+            self.app.clipboard.put([item.file for item in picked], cut=cut)
+            self.say("%s %s. Go to where it should go and press Ctrl+V." % (
+                nf.plural(len(picked), "item"), "cut" if cut else "copied"))
+
+    def paste(self, into=None):
+        if not self.writable():
+            return
+        if not nf.paste(self, self.app.clipboard, into or self.location, done=self.done):
+            self.say("There is nothing to paste. Copy or cut some files first.")
+
+    def restore(self):
+        picked = self.selected()
+        if not self.in_bin():
+            return
+        if not picked:
+            self.say("Pick what you want back first, then press Restore.")
+            return
+        nf.Job(self, "restore", [item.file for item in picked], done=self.done).start()
+
+    def empty_bin(self):
+        nf.empty_bin(self, done=self.done)
+
+    def properties(self):
+        picked = self.selected()
+        if len(picked) == 1:
+            nf.properties(self, picked[0].file)
+        elif not picked and self.location is not None and not self.in_bin():
+            nf.properties(self, self.location)
+
+    def terminal_here(self):
+        path = self.location.get_path() if self.location is not None else None
+        if path:
+            nf.spawn(["nekos-terminal", "--working-directory", path])
+
+    def toggle_hidden(self, show=None):
+        self.show_hidden = (not self.show_hidden) if show is None else bool(show)
+        self.app.conf["hidden"] = self.show_hidden
+        if self.location is not None:
+            self.fill_store([item.uri for item in self.selected()])
+
+    # --- right-click menus ------------------------------------------------------------------
+    def on_view_button_press(self, widget, event):
+        if event.type != Gdk.EventType.BUTTON_PRESS:
+            return False
+        if widget is self.tree:
+            if event.window != self.tree.get_bin_window():
+                return False
+            hit = self.tree.get_path_at_pos(int(event.x), int(event.y))
+            path = hit[0] if hit else None
+        else:
+            path = self.icons.get_path_at_pos(int(event.x), int(event.y))
+        if event.button == 1 and widget is self.tree and path is not None:
+            # Pressing on one of several picked rows keeps them all picked, so
+            # they can be dragged together; a plain click picks the one on release.
+            selection = self.tree.get_selection()
+            plain = not event.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK)
+            if plain and selection.path_is_selected(path) and selection.count_selected_rows() > 1:
+                selection.set_select_function(lambda *_a: False)
+                self.tree_defer = path
+            return False
+        if event.button != 3:
+            return False
+        if path is None:
+            self.unselect_all()
+            self.background_menu().popup(event, widget)
+            return True
+        if widget is self.tree:
+            if not self.tree.get_selection().path_is_selected(path):
+                self.tree.set_cursor(path, None, False)
+        elif not self.icons.path_is_selected(path):
+            self.icons.unselect_all()
+            self.icons.select_path(path)
+            self.icons.set_cursor(path, None, False)
+        self.item_menu().popup(event, widget)
+        return True
+
+    def on_tree_release(self, _tree, event):
+        if self.tree_defer is None:
+            return False
+        path, self.tree_defer = self.tree_defer, None
+        selection = self.tree.get_selection()
+        selection.set_select_function(lambda *_a: True)
+        hit = self.tree.get_path_at_pos(int(event.x), int(event.y))
+        if event.button == 1 and hit and hit[0] == path:
+            selection.unselect_all()
+            selection.select_path(path)
+        return False
+
+    def view_menu(self, menu):
+        view = menu.sub("View", "view-grid-symbolic")
+        view.radio("Large icons", self.view == "large", lambda: self.set_view("large"))
+        view.radio("Medium icons", self.view == "icons", lambda: self.set_view("icons"))
+        view.radio("Details", self.view == "details", lambda: self.set_view("details"))
+        view.sep()
+        view.check("Show hidden files", self.show_hidden, self.toggle_hidden)
+        sort = menu.sub("Sort by", "view-sort-ascending-symbolic")
+        names = (("name", "Name"), ("time", "Date deleted" if self.in_bin() else "Date modified"),
+                 ("kind", "Original location" if self.in_bin() else "Type"), ("size", "Size"))
+        for key, text in names:
+            sort.radio(text, self.sort == key, lambda k=key: self.sort_by(k))
+        sort.sep()
+        sort.radio("Ascending", not self.descending, lambda: self.sort_by(self.sort, descending=False))
+        sort.radio("Descending", self.descending, lambda: self.sort_by(self.sort, descending=True))
+        menu.item("Refresh", self.refresh, "view-refresh-symbolic")
+
+    def background_menu(self):
+        menu = nf.Menu()
+        self.view_menu(menu)
+        menu.sep()
+        if self.in_bin():
+            menu.item("Empty the Bin", self.empty_bin, "user-trash-symbolic", enabled=bool(self.items))
+            return menu
+        menu.item("Paste", self.paste, "edit-paste-symbolic", enabled=self.app.clipboard.has_files())
+        menu.sep()
+        new = menu.sub("New", "document-new-symbolic")
+        new.item("Folder", self.new_folder, "folder-new-symbolic")
+        new.item("Text Document", self.new_text, "text-x-generic-symbolic")
+        menu.sep()
+        menu.item("Open Terminal here", self.terminal_here, "utilities-terminal-symbolic")
+        menu.item("Properties", self.properties, "document-properties-symbolic")
+        return menu
+
+    def item_menu(self):
+        picked = self.selected()
+        menu = nf.Menu()
+        one = picked[0] if len(picked) == 1 else None
+        if self.in_bin():
+            menu.item("Restore", self.restore, "edit-undo-symbolic")
+            menu.item("Delete permanently", self.delete, "edit-delete-symbolic")
+            menu.sep()
+            if one:
+                menu.item("Properties", self.properties, "document-properties-symbolic")
+            return menu
+        if one and one.is_dir:
+            menu.item("Open", lambda: self.go(one.file), "folder-open-symbolic")
+            menu.item("Open in new window", lambda: self.app.new_window(one.file), "window-new-symbolic")
+        elif one:
+            menu.item("Open", lambda: nf.open_file(self, one.file), "document-open-symbolic")
+            menu.item("Open with...", lambda: nf.open_with_dialog(self, one.file), "application-x-executable-symbolic")
+            if one.file.get_path() and nf.is_picture(one.file.get_basename()):
+                menu.item("Set as wallpaper", lambda: nf.set_wallpaper(one.file.get_path()),
+                          "preferences-desktop-wallpaper-symbolic")
+        else:
+            menu.item("Open", lambda: self.open_many(picked), "document-open-symbolic", enabled=len(picked) <= 12)
+        menu.sep()
+        menu.item("Cut", lambda: self.copy(cut=True), "edit-cut-symbolic")
+        menu.item("Copy", self.copy, "edit-copy-symbolic")
+        if one and one.is_dir:
+            menu.item("Paste into folder", lambda: self.paste(one.file), "edit-paste-symbolic",
+                      enabled=self.app.clipboard.has_files())
+        menu.sep()
+        if one:
+            menu.item("Rename", self.rename, "document-edit-symbolic")
+        menu.item("Delete", self.delete, "user-trash-symbolic")
+        menu.sep()
+        if one:
+            menu.item("Properties", self.properties, "document-properties-symbolic")
+        return menu
+
+    # --- drag and drop ------------------------------------------------------------------------
+    def on_drag_begin(self, _widget, _context):
+        self.app.dragging = True
+        if self.tree_defer is not None:
+            self.tree.get_selection().set_select_function(lambda *_a: True)
+            self.tree_defer = None
+
+    def on_drag_end(self, _widget, _context):
+        self.app.dragging = False
+
+    def on_drag_get(self, widget, _context, selection, _info, _time):
+        selection.set_uris([item.uri for item in self.selected()])
+        widget.stop_emission_by_name("drag-data-get")
+
+    def drop_folder(self, widget, x, y):
+        """(folder to drop into, row under the pointer or None)"""
+        path = None
+        if widget is self.tree:
+            hit = self.tree.get_dest_row_at_pos(x, y)
+            path = hit[0] if hit else None
+        else:
+            hit = self.icons.get_dest_item_at_pos(x, y)
+            path = hit[0] if hit else None
+        if path is not None:
+            item = self.store[path][COL_ITEM]
+            if item.is_dir and not self.in_bin():
+                return item.file, path
+        return self.location, None
+
+    def on_drag_motion(self, widget, context, x, y, when):
+        if self.location is None:
+            Gdk.drag_status(context, Gdk.DragAction(0), when)
+            return True
+        _folder, path = self.drop_folder(widget, x, y)
+        if widget is self.tree:
+            self.tree.set_drag_dest_row(path, Gtk.TreeViewDropPosition.INTO_OR_AFTER)
+        else:
+            self.icons.set_drag_dest_item(path, Gtk.IconViewDropPosition.DROP_INTO)
+        Gdk.drag_status(context, context.get_suggested_action() or Gdk.DragAction.COPY, when)
+        return True
+
+    def on_drag_leave(self, widget, _context, _when):
+        if widget is self.tree:
+            self.tree.set_drag_dest_row(None, Gtk.TreeViewDropPosition.INTO_OR_AFTER)
+        else:
+            self.icons.set_drag_dest_item(None, Gtk.IconViewDropPosition.DROP_INTO)
+
+    def on_drag_drop(self, widget, context, _x, _y, when):
+        widget.drag_get_data(context, Gdk.Atom.intern("text/uri-list", False), when)
+        return True
+
+    def on_drag_received(self, widget, context, x, y, selection, _info, when):
+        widget.stop_emission_by_name("drag-data-received")
+        uris = selection.get_uris() or []
+        folder, _path = self.drop_folder(widget, x, y)
+        self.on_drag_leave(widget, context, when)
+        files = [Gio.File.new_for_uri(uri) for uri in uris]
+        Gtk.drag_finish(context, bool(files), False, when)
+        if not files or folder is None:
+            return
+        if nf.is_trash(folder):
+            nf.Job(self, "trash", [f for f in files if not nf.is_trash(f)], done=self.done).start()
+            return
+        kind = nf.drop_kind(context, widget, files, folder)
+        if kind:
+            nf.Job(self, kind, files, folder, done=self.done).start()
+
+    # --- the Neko PC page -----------------------------------------------------------------------
+    def fill_folders(self):
+        count = 0
+        for folder, name, icon in special_folders():
+            entry = Entry("folder:" + folder.get_uri(), name, Gio.ThemedIcon.new_with_default_fallbacks(icon),
+                          root=folder, kind="folder")
+            self.folders_box.add(Tile(entry))
+            count += 1
+        self.folders_title.set_text("Folders (%d)" % count)
+        self.folders = count
+
+    def fill_drives(self):
+        chosen = None
+        picked = self.drives_box.get_selected_children()
+        if picked:
+            chosen = picked[0].entry.key
+        for child in self.drives_box.get_children():
+            self.drives_box.remove(child)
+        entries = list_drives(self.volumes)
+        for entry in entries:
+            tile = Tile(entry)
+            self.drives_box.add(tile)
+            tile.show_all()
+            tile.refresh()
+            if entry.key == chosen:
+                self.drives_box.select_child(tile)
+        self.drives_title.set_text("Devices and drives (%d)" % len(entries))
+        if self.location is None:
+            self.count.set_text("%d items" % (self.folders + len(entries)))
+
+    def on_volumes(self, *_args):
+        # Plugging a drive in sends several signals in a row: rebuild once.
+        if not self.rebuild_id:
+            self.rebuild_id = GLib.timeout_add(350, self.on_rebuild)
+
+    def on_rebuild(self):
+        self.rebuild_id = 0
+        self.fill_drives()
+        self.fill_places()
+        self.update_commands()
+        # The drive this window was showing has been taken out: back to Neko PC.
+        if self.location is not None and not self.in_bin() and not self.location.query_exists(None):
+            self.back = []
+            self.forward = []
+            self.location = None
+            self.show_location()
+        return False
+
+    def on_tick(self):
+        for tile in self.drives_box.get_children():
+            tile.refresh()
+        return True
+
+    def on_tile_selected(self, box):
+        if self.syncing or not box.get_selected_children():
+            return
+        other = self.drives_box if box is self.folders_box else self.folders_box
+        self.syncing = True
+        other.unselect_all()
+        self.syncing = False
+
+    def on_tile_button(self, box, event):
+        if event.button != 3 or event.type != Gdk.EventType.BUTTON_PRESS:
+            return False
+        child = box.get_child_at_pos(int(event.x), int(event.y))
+        if child is None:
+            return False
+        box.select_child(child)
+        self.entry_menu(child.entry).popup(event, child)
+        return True
+
+    def entry_menu(self, entry):
+        menu = nf.Menu()
+        menu.item("Open", lambda: self.open_entry(entry), "folder-open-symbolic")
+        menu.item("Open in new window", lambda: self.open_entry(entry, new_window=True), "window-new-symbolic")
+        if entry.kind == "drive" and entry.removable and (entry.volume or entry.mount):
+            menu.sep()
+            menu.item("Remove safely" if entry.volume else "Disconnect", lambda: self.remove(entry),
+                      "media-eject-symbolic")
         if entry.root is not None:
-            self.launch(entry.root)
+            menu.sep()
+            menu.item("Properties", lambda: nf.properties(self, entry.root), "document-properties-symbolic")
+        return menu
+
+    def open_entry(self, entry, new_window=False):
+        def show(root):
+            if new_window:
+                self.app.new_window(root)
+            else:
+                self.go(root)
+
+        if entry.root is not None:
+            show(entry.root)
             return
         volume = entry.volume
         if volume is None or not volume.can_mount():
@@ -465,26 +1501,38 @@ class Window(Gtk.ApplicationWindow):
                 vol.mount_finish(result)
             except GLib.Error as err:
                 if not err.matches(Gio.io_error_quark(), Gio.IOErrorEnum.FAILED_HANDLED):
-                    self.problem("\"%s\" could not be opened." % entry.name,
-                                 "%s\n\n%s" % (err.message, WINDOWS_DRIVE_HINT))
+                    nf.message(self, "\"%s\" could not be opened." % entry.name,
+                               "%s\n\n%s" % (err.message, WINDOWS_DRIVE_HINT))
                 return
             mount = vol.get_mount()
             if mount is not None:
-                self.launch(mount.get_root())
+                show(mount.get_root())
 
         self.say("Opening \"%s\"..." % entry.name, 0)
         volume.mount(Gio.MountMountFlags.NONE, Gtk.MountOperation.new(self), None, mounted)
 
+    def remove_current(self):
+        entry = self.current_drive()
+        if entry is not None:
+            self.remove(entry)
+
     def remove(self, entry):
         operation = Gtk.MountOperation.new(self)
         flags = Gio.MountUnmountFlags.NONE
+        # A window that is showing the drive would keep it busy: step out first.
+        if self.location is not None and entry.root is not None and (
+                self.location.equal(entry.root) or self.location.has_prefix(entry.root)):
+            self.back = []
+            self.forward = []
+            self.location = None
+            self.show_location()
 
         def finished(source, result, finish, unmounted=False):
             try:
                 finish(result)
             except GLib.Error as err:
                 if not err.matches(Gio.io_error_quark(), Gio.IOErrorEnum.FAILED_HANDLED):
-                    self.problem("\"%s\" could not be removed yet." % entry.name, err.message)
+                    nf.message(self, "\"%s\" could not be removed yet." % entry.name, err.message)
                 return
             # An external disk is also switched off where it can be, so it stops spinning.
             drive = entry.volume.get_drive() if entry.volume is not None else None
@@ -505,34 +1553,322 @@ class Window(Gtk.ApplicationWindow):
         else:
             self.say("\"%s\" is not in use. It can be taken out." % entry.name, 12)
 
-    def problem(self, title, detail):
-        dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.WARNING,
-                                   buttons=Gtk.ButtonsType.OK, text=title)
-        dialog.format_secondary_text(detail)
-        dialog.run()
-        dialog.destroy()
+    # --- the side pane ------------------------------------------------------------------------------
+    def place_row(self, text, icon, target=None, entry=None, heading=False):
+        row = Gtk.ListBoxRow()
+        row.target = target
+        row.entry = entry
+        row.kind = "heading" if heading else "place"
+        if heading:
+            row.set_selectable(False)
+            row.set_activatable(False)
+            row.get_style_context().add_class("nk-pc-heading")
+            row.add(label(text, "nk-section"))
+            return row
+        box = Gtk.Box(spacing=10)
+        picture = Gtk.Image.new_from_gicon(icon, Gtk.IconSize.MENU) if isinstance(icon, Gio.Icon) else \
+            Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU)
+        picture.set_pixel_size(18)
+        box.pack_start(picture, False, False, 0)
+        box.pack_start(label(text, ellipsize=True), True, True, 0)
+        row.add(box)
+        return row
+
+    def fill_places(self):
+        for child in self.places.get_children():
+            self.places.remove(child)
+        row = self.place_row("Neko PC", "nekos-pc")
+        row.kind = "pc"
+        self.places.add(row)
+        self.places.add(self.place_row("FOLDERS", None, heading=True))
+        for folder, name, icon in special_folders():
+            self.places.add(self.place_row(name, icon, target=folder))
+        self.places.add(self.place_row("Home", "user-home", target=Gio.File.new_for_path(GLib.get_home_dir())))
+        self.places.add(self.place_row("DRIVES", None, heading=True))
+        for entry in list_drives(self.volumes):
+            self.places.add(self.place_row(entry.name, entry.icon, target=entry.root, entry=entry))
+        self.places.add(self.place_row("", None, heading=True))
+        row = self.place_row("Bin", "user-trash-full" if nf.bin_count() else "user-trash",
+                             target=Gio.File.new_for_uri(TRASH))
+        self.places.add(row)
+        self.places.show_all()
+        self.sync_places()
+
+    def sync_places(self):
+        """Mark the row of the side pane that the window is in."""
+        best = None
+        depth = -1
+        location = self.location
+        for row in self.places.get_children():
+            if row.kind == "heading":
+                continue
+            if row.kind == "pc":
+                if location is None:
+                    best = row
+                continue
+            target = row.target
+            if location is None or target is None:
+                continue
+            if nf.is_trash(target) != nf.is_trash(location):
+                continue
+            if target.equal(location) or location.has_prefix(target):
+                size = len(target.get_uri())
+                # The system drive holds everything: only pick it when nothing closer fits.
+                if size > depth:
+                    best, depth = row, size
+        self.syncing = True
+        if best is None:
+            self.places.unselect_all()
+        else:
+            self.places.select_row(best)
+        self.syncing = False
+
+    def on_place(self, _box, row):
+        if self.syncing or row.kind == "heading":
+            return
+        if row.kind == "pc":
+            self.go(None)
+        elif row.entry is not None:
+            self.open_entry(row.entry)
+        else:
+            self.go(row.target)
+
+    def on_place_button(self, box, event):
+        if event.button != 3 or event.type != Gdk.EventType.BUTTON_PRESS:
+            return False
+        row = box.get_row_at_y(int(event.y))
+        if row is None or row.kind == "heading":
+            return True
+        menu = nf.Menu()
+        if row.entry is not None:
+            menu = self.entry_menu(row.entry)
+        else:
+            menu.item("Open", lambda: self.on_place(box, row), "folder-open-symbolic")
+            menu.item("Open in new window", lambda: self.app.new_window(row.target), "window-new-symbolic")
+            if row.target is not None and nf.is_trash(row.target):
+                menu.sep()
+                menu.item("Empty the Bin", self.empty_bin, "user-trash-symbolic", enabled=bool(nf.bin_count()))
+        menu.popup(event, row)
+        return True
+
+    # --- the address bar ----------------------------------------------------------------------------
+    def edit_address(self):
+        location = self.location
+        if location is None:
+            text = ""
+        else:
+            text = location.get_path() or location.get_uri()
+        self.path_entry.set_text(text)
+        self.address.set_visible_child_name("entry")
+        self.path_entry.grab_focus()
+        return True
+
+    def on_address_key(self, _entry, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.address.set_visible_child_name("crumbs")
+            self.focus_view()
+            return True
+        return False
+
+    def on_address(self, entry):
+        text = entry.get_text().strip()
+        self.address.set_visible_child_name("crumbs")
+        if not text:
+            self.go(None)
+            return
+        if text.lower() in ("bin", "trash", "trash:", "trash:/", TRASH):
+            self.go(Gio.File.new_for_uri(TRASH))
+            return
+        if "://" in text:
+            target = Gio.File.new_for_uri(text)
+        else:
+            target = Gio.File.new_for_path(os.path.abspath(os.path.expanduser(text)))
+        kind = target.query_file_type(Gio.FileQueryInfoFlags.NONE, None)
+        if kind == Gio.FileType.DIRECTORY:
+            self.go(target)
+        elif kind != Gio.FileType.UNKNOWN and target.get_parent() is not None:
+            self.go(target.get_parent(), select=[target.get_uri()])
+        else:
+            nf.message(self, "That place could not be found.", "Check the spelling of \"%s\" and try again." % text)
+        self.focus_view()
+
+    # --- keys and the mouse's back and forward buttons ------------------------------------------------
+    def on_window_button(self, _widget, event):
+        if event.type == Gdk.EventType.BUTTON_PRESS and event.button == 8:
+            self.go_back()
+            return True
+        if event.type == Gdk.EventType.BUTTON_PRESS and event.button == 9:
+            self.go_forward()
+            return True
+        return False
+
+    def on_key(self, _widget, event):
+        key = Gdk.keyval_to_lower(event.keyval)
+        state = event.state & Gtk.accelerator_get_default_mod_mask()
+        ctrl = state == Gdk.ModifierType.CONTROL_MASK
+        alt = state == Gdk.ModifierType.MOD1_MASK
+        shift = state == Gdk.ModifierType.SHIFT_MASK
+        if isinstance(self.get_focus(), Gtk.Entry):
+            return False
+        if (alt and key == Gdk.KEY_Left) or (not state and key == Gdk.KEY_BackSpace):
+            self.go_back()
+        elif alt and key == Gdk.KEY_Right:
+            self.go_forward()
+        elif alt and key == Gdk.KEY_Up:
+            self.go_up()
+        elif alt and key == Gdk.KEY_Home:
+            self.go(None)
+        elif not state and key == Gdk.KEY_F5:
+            self.refresh()
+        elif ctrl and key == Gdk.KEY_l:
+            self.edit_address()
+        elif ctrl and key == Gdk.KEY_w:
+            self.close()
+        elif ctrl and key == Gdk.KEY_n:
+            self.app.new_window(self.location)
+        elif self.location is None:
+            return False
+        elif ctrl and key == Gdk.KEY_f:
+            self.search.grab_focus()
+        elif not state and key == Gdk.KEY_Delete:
+            self.delete()
+        elif shift and key == Gdk.KEY_Delete:
+            self.delete(for_good=True)
+        elif not state and key == Gdk.KEY_F2:
+            self.rename()
+        elif ctrl and key == Gdk.KEY_c:
+            self.copy()
+        elif ctrl and key == Gdk.KEY_x:
+            self.copy(cut=True)
+        elif ctrl and key == Gdk.KEY_v:
+            self.paste()
+        elif ctrl and key == Gdk.KEY_a:
+            self.select_all()
+        elif ctrl and key == Gdk.KEY_h:
+            self.toggle_hidden()
+        elif state == (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK) and key == Gdk.KEY_n:
+            self.new_folder()
+        elif alt and key == Gdk.KEY_Return:
+            self.properties()
+        elif not state and key == Gdk.KEY_Escape:
+            self.unselect_all()
+        else:
+            return False
+        return True
+
+    def on_configure(self, _widget, event):
+        if not self.is_maximized():
+            self.app.conf["width"], self.app.conf["height"] = event.width, event.height
+        return False
+
+    def on_destroy(self, _widget):
+        self.generation += 1
+        self.stop_monitor()
+        for handler in self.handlers:
+            self.volumes.disconnect(handler)
+        for source in (self.tick_id, self.rebuild_id, self.note_id):
+            if source:
+                GLib.source_remove(source)
+        self.app.save_conf()
 
 
 class App(Gtk.Application):
     def __init__(self):
-        super().__init__(application_id="os.nekos.PC", flags=Gio.ApplicationFlags.FLAGS_NONE)
-        self.window = None
+        super().__init__(application_id="os.nekos.PC", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        self.conf_path = os.path.join(GLib.get_user_config_dir(), "nekos", "files.json")
+        self.conf = {}
+        self.clipboard = None
+        self.previews = nf.Previews()
+        self.dragging = False
+        try:
+            with open(self.conf_path, encoding="utf-8") as fh:
+                loaded = json.load(fh)
+                if isinstance(loaded, dict):
+                    self.conf = loaded
+        except (OSError, ValueError):
+            pass
+
+    def save_conf(self):
+        try:
+            os.makedirs(os.path.dirname(self.conf_path), exist_ok=True)
+            with open(self.conf_path + ".new", "w", encoding="utf-8") as fh:
+                json.dump(self.conf, fh)
+            os.replace(self.conf_path + ".new", self.conf_path)
+        except OSError:
+            pass
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        ui.apply_css()
+        nf.apply_css()
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
+        self.clipboard = nf.Clipboard()
+        # Other programs ask "show this file in its folder" over this name
+        # (a browser's "Show in folder", for one).
+        connection = self.get_dbus_connection()
+        if connection is not None:
+            try:
+                info = Gio.DBusNodeInfo.new_for_xml(FILE_MANAGER_XML).interfaces[0]
+                connection.register_object("/org/freedesktop/FileManager1", info, self.on_file_manager_call,
+                                           None, None)
+                Gio.bus_own_name_on_connection(
+                    connection, "org.freedesktop.FileManager1",
+                    Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT | Gio.BusNameOwnerFlags.REPLACE, None, None)
+            except (GLib.Error, TypeError):
+                pass
+
+    def new_window(self, location=None, select=None):
+        window = Window(self, location, select)
+        window.present()
+        return window
+
+    def show(self, gfile):
+        """Open a window for a place given from outside: a folder, the Bin, or
+        a file (then its folder, with the file picked)."""
+        if gfile.get_uri_scheme() == "trash":
+            return self.new_window(Gio.File.new_for_uri(TRASH))
+        kind = gfile.query_file_type(Gio.FileQueryInfoFlags.NONE, None)
+        if kind == Gio.FileType.DIRECTORY:
+            return self.new_window(gfile)
+        parent = gfile.get_parent()
+        if kind != Gio.FileType.UNKNOWN and parent is not None:
+            return self.new_window(parent, [gfile.get_uri()])
+        window = self.new_window(None)
+        nf.message(window, "That place could not be found.", gfile.get_parse_name())
+        return window
 
     def do_activate(self):
-        if self.window is None:
-            self.window = Window(self)
-            self.window.show_all()
-            for tile in self.window.drives_box.get_children():
-                tile.refresh()
-            # Nothing is picked until you pick it.
-            self.window.folders_box.unselect_all()
-            self.window.set_focus(None)
-        self.window.present()
+        self.new_window(None)
+
+    def do_open(self, files, _count, _hint):
+        for gfile in files:
+            self.show(gfile)
+
+    def on_file_manager_call(self, _connection, _sender, _path, _interface, method, parameters, invocation):
+        uris, _startup = parameters.unpack()
+        for uri in uris:
+            gfile = Gio.File.new_for_uri(uri)
+            if method == "ShowFolders":
+                self.show(gfile)
+            elif method == "ShowItems":
+                parent = gfile.get_parent()
+                if parent is None:
+                    self.show(gfile)
+                else:
+                    self.new_window(parent, [gfile.get_uri()])
+            elif method == "ShowItemProperties":
+                nf.properties(None, gfile)
+        invocation.return_value(None)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+    args = sys.argv[1:]
+    if args and args[0] in ("-h", "--help"):
         print(__doc__.strip())
         sys.exit(0)
+    args = [TRASH if arg in ("--bin", "--trash") else arg for arg in args]
     GLib.set_prgname("nekos-pc")
-    sys.exit(App().run(sys.argv[:1]))
+    sys.exit(App().run(sys.argv[:1] + args))

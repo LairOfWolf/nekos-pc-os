@@ -33,11 +33,10 @@ for pkg in xfce4-panel xfce4-whiskermenu-plugin xfce4-terminal thunar thunar-vol
            pipewire-pulse pavucontrol lightdm bash-completion sudo git; do
     check "$pkg installed" installed "$pkg"
 done
-if command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1; then
-    ok "Chromium present"
-else
-    bad "Chromium present"
-fi
+check "Brave (the web browser) is installed" test -x /usr/bin/brave-browser
+check "Brave opens web links" grep -q '^x-scheme-handler/https=brave-browser.desktop' /etc/xdg/nekos/mimeapps.list
+check "Brave's package source is set up" test -s /etc/apt/sources.list.d/brave-browser-release.sources
+check "the earlier browser is gone" bash -c '! command -v chromium'
 
 echo "No graphical app store or updater"
 while read -r pkg; do
@@ -63,7 +62,7 @@ check "Nekos app menu is installed" test -x /usr/local/bin/nekos-menu
 check "the fox button opens the Nekos menu" grep -q "nekos-menu.desktop" /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
 check "the Windows key opens the Nekos menu" grep -q 'Super_L.*"nekos-menu"' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml
 check "Nekos look module is installed" test -s /usr/local/lib/nekos/nekos_ui.py
-check "rubbish bin icon is installed" test -s /usr/share/icons/Nekos/48x48/places/user-trash.png
+check "Bin icon is installed" test -s /usr/share/icons/Nekos/48x48/places/user-trash.png
 check "paw pointer is installed" test -s /usr/share/icons/Nekos/cursors/left_ptr
 check "paw pointer is the system default" grep -q "Inherits=Nekos" /usr/share/icons/default/index.theme
 check "icon and pointer theme is the default" grep -q 'IconThemeName.*"Nekos"' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml
@@ -74,12 +73,30 @@ done
 for d in nekos-terminal nekos-chatgpt nekos-claude nekos-pc nekos-settings; do
     check "launcher $d.desktop" test -s "/usr/share/applications/$d.desktop"
 done
-check "ChatGPT shortcut targets https://chatgpt.com/" grep -q 'URL=https://chatgpt.com/$' /usr/local/bin/nekos-chatgpt
-check "Claude shortcut targets https://claude.ai/" grep -q 'URL=https://claude.ai/$' /usr/local/bin/nekos-claude
-check "Claude is on the taskbar, after ChatGPT" grep -q 'nekos-claude.desktop' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+check "ChatGPT shortcut targets https://chatgpt.com/" grep -q ' nekos-chatgpt https://chatgpt.com/ ' /usr/local/bin/nekos-chatgpt
+check "Claude shortcut targets https://claude.ai/" grep -q ' nekos-claude https://claude.ai/ ' /usr/local/bin/nekos-claude
+check "the taskbar has the dock" grep -q 'plugin-15" type="string" value="docklike"' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+check "the dock is installed" test -s /usr/lib/x86_64-linux-gnu/xfce4/panel/plugins/libdocklike.so
+check "Brave, ChatGPT, Claude, Neko PC and the terminal are pinned" grep -q '^pinned=brave-browser;nekos-chatgpt;nekos-claude;nekos-pc;nekos-terminal;' /etc/xdg/nekos/xfce4/panel/docklike.rc
+check "ChatGPT and Claude get their own taskbar button" bash -c 'test -x /usr/local/lib/nekos/webapp && command -v xdotool'
 check "Claude autostart is off by default" bash -c '! ls /etc/xdg/autostart/ /etc/skel/.config/autostart/ 2>/dev/null | grep -qi claude'
 check "Neko PC is installed" test -x /usr/local/bin/nekos-pc
-check "Neko PC has no mistakes in it" python3 -c 'import ast; ast.parse(open("/usr/local/bin/nekos-pc").read())'
+for program in /usr/local/bin/nekos-pc /usr/local/bin/nekos-desktop /usr/local/bin/nekos-terminal \
+               /usr/local/bin/nekos-menu /usr/local/bin/nekos-settings /usr/local/lib/nekos/nekos_files.py; do
+    check "${program##*/} has no mistakes in it" python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$program"
+done
+check "the parts the Nekos programs are built on are installed" python3 -c '
+import gi
+for name, version in (("Gtk", "3.0"), ("Vte", "2.91"), ("Notify", "0.7"), ("Xfconf", "0")):
+    gi.require_version(name, version)
+from gi.repository import Gtk, Vte, Notify, Xfconf'
+check "Neko PC is the file manager" grep -q '^inode/directory=nekos-pc.desktop' /etc/xdg/nekos/mimeapps.list
+check "Neko PC answers 'show in folder'" grep -q 'nekos-pc' /usr/local/share/dbus-1/services/org.freedesktop.FileManager1.service
+check "the earlier file manager is not in the menu" grep -q '^NoDisplay=true' /usr/local/share/applications/thunar.desktop
+check "the Nekos desktop starts with the session" bash -c 'test -x /usr/local/lib/nekos/desktop-session && grep -q desktop-session /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml'
+check "no Home icon and no drive icons on the desktop" bash -c '! grep -q "show-home\|show-removable" /usr/local/bin/nekos-desktop && grep -q "show-home.*false" /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml'
+check "the terminal remembers commands after a restart" grep -q '^    history -a$' /etc/nekos/bashrc
+check "the app menu knows which apps are Linux's own" test -s /etc/nekos/builtin-apps.list
 check "Windows+Shift+S takes a picture of part of the screen" grep -q 'Super&gt;s" type="string" value="nekos-snip"' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml
 check "the screenshot tools are installed" bash -c 'test -x /usr/local/bin/nekos-snip && test -x /usr/local/lib/nekos/snip-save && command -v xclip && command -v xfce4-screenshooter'
 check "transfer window has the green bar" grep -q 'progressbar progress' /usr/share/themes/Nekos/gtk-3.0/gtk.css

@@ -3,9 +3,18 @@
 # install.sh writes a NoDisplay copy of each into /usr/local/share/applications;
 # delete that copy (or a line here) to bring an entry back.
 
-# Same program as "Nekos OS Terminal"
+# Replaced by the Nekos OS Terminal (nekos-terminal); the Xfce one stays
+# installed as a spare and can be started by typing xfce4-terminal
 xfce4-terminal.desktop
 xfce4-terminal-emulator.desktop
+xfce4-terminal-settings.desktop
+
+# Replaced by Neko PC (nekos-pc), which is the file manager; the Xfce one
+# stays installed as a spare and can be started by typing thunar
+thunar.desktop
+thunar-bulk-rename.desktop
+thunar-settings.desktop
+thunar-volman-settings.desktop
 
 # Generic "preferred application" shortcuts that duplicate pinned apps
 xfce4-web-browser.desktop

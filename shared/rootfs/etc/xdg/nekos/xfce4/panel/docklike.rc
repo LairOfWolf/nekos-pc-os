@@ -1,0 +1,7 @@
+[user]
+pinned=brave-browser;nekos-chatgpt;nekos-claude;nekos-pc;nekos-terminal;
+indicatorStyle=5
+inactiveIndicatorStyle=5
+forceIconSize=true
+iconSize=32
+showWindowCount=false

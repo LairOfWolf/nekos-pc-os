@@ -1,16 +1,5 @@
 #!/bin/sh
-# Opens https://chatgpt.com/ in a Chromium app window. It uses your normal
-# Chromium profile, so you stay signed in between sessions.
+# Opens https://chatgpt.com/ in a window of its own. It uses your normal
+# browser profile, so you stay signed in between sessions.
 #   nekos-chatgpt --tab    open in a regular browser tab instead
-URL=https://chatgpt.com/
-
-for browser in chromium chromium-browser; do
-    if command -v "$browser" >/dev/null 2>&1; then
-        if [ "${1:-}" = --tab ]; then
-            exec "$browser" "$URL"
-        fi
-        exec "$browser" --app="$URL"
-    fi
-done
-
-exec xdg-open "$URL"
+exec /usr/local/lib/nekos/webapp nekos-chatgpt https://chatgpt.com/ "$@"

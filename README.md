@@ -1,7 +1,7 @@
 # Nekos OS
 
 Nekos OS for ordinary PCs and laptops (64-bit Intel/AMD): a familiar
-Windows 7-style Xfce desktop with original Neko fox artwork, Chromium with
+Windows 7-style desktop with original Neko fox artwork, the Brave browser with
 ChatGPT and Claude shortcuts, everyday apps, a Task Manager, and plain `apt` for
 installing and updating, on a Debian 13 base with the firmware and drivers
 PCs need.
@@ -43,8 +43,17 @@ on that page, under Assets, take the file ending in `-pc-amd64.iso`
   The Nekos layer comes from this repository; no account or token is needed.
 - **Task Manager** (Ctrl+Shift+Esc): running apps and processes, live
   performance graphs and startup apps, in the Nekos look.
-- **Neko PC**: your folders and every drive, with a bar of how full each
-  one is, like "This PC" on Windows.
+- **Neko PC**: the file manager. Your folders and every drive, with a bar
+  of how full each one is, like "This PC" on Windows; folders open in the
+  same window, with Back, an address bar and search. Copying shows a
+  transfer window with a green bar.
+- A **Windows 7-style taskbar** (pinned apps and open windows in one row), a
+  desktop with a right-click menu (View, Sort by, Refresh, New), and a
+  **Bin**.
+- **Nekos OS Terminal** with tabs, which remembers the commands you typed,
+  also after a restart.
+- An **app menu** that shows the Nekos apps and what you installed; the
+  Linux programs underneath can be shown with one switch in Nekos Settings.
 - **Windows+Shift+S** copies a picture of part of the screen, ready to
   paste.
 - **App Store** (Bazaar) to find and install apps with a few clicks, from
@@ -80,7 +89,7 @@ months.
 
 Debian 13 "trixie" with its `non-free-firmware` section, Xfce, and the
 Calamares installer with Debian's installer settings as the starting point.
-Debian, Xfce, Chromium, LibreOffice and the other programs it carries
+Debian, Xfce, Brave, LibreOffice and the other programs it carries
 belong to their own projects and keep their own licences.
 
 ## Copyright

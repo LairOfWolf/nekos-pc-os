@@ -22,6 +22,8 @@ xfce4-notifyd
 xfce4-power-manager
 xfce4-whiskermenu-plugin
 xfce4-pulseaudio-plugin
+# The taskbar's dock: pinned apps and open windows as one row of buttons.
+xfce4-docklike-plugin
 xfce4-terminal
 xfce4-screenshooter
 xfce4-taskmanager
@@ -38,6 +40,8 @@ xdg-utils
 libnotify-bin
 # Puts a screenshot on the clipboard (Windows+Shift+S, see nekos-snip).
 xclip
+# Gives the ChatGPT and Claude windows their own taskbar button (see webapp).
+xdotool
 
 # --- File management and removable drives ---
 thunar
@@ -120,6 +124,11 @@ python3-gi-cairo
 python3-psutil
 gir1.2-wnck-3.0
 gir1.2-gtk-3.0
+# For the Nekos programs: the terminal widget (Nekos OS Terminal), the
+# "plugged in" pop-up and reading the wallpaper setting (the desktop).
+gir1.2-vte-2.91
+gir1.2-notify-0.7
+gir1.2-xfconf-0
 
 # --- Running apps from outside apt (support only; no apps are added) ---
 # AppImage files need the FUSE 2 library; Flatpak is the tool plus the desktop
