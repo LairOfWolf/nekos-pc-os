@@ -2,7 +2,7 @@
 <!-- Nekos OS taskbar.
 
      One bottom panel, left to right:
-       app menu | Chromium, ChatGPT, Files, Terminal | open windows ...
+       app menu | Chromium, ChatGPT, Claude, Files, Terminal | open windows ...
        ... system tray (network, Bluetooth) | volume | clock | show desktop
 
      These are system defaults: a user's own panel changes are stored in their
@@ -28,6 +28,7 @@
         <value type="int" value="2"/>
         <value type="int" value="3"/>
         <value type="int" value="4"/>
+        <value type="int" value="14"/>
         <value type="int" value="5"/>
         <value type="int" value="6"/>
         <value type="int" value="7"/>
@@ -64,6 +65,12 @@
     <property name="plugin-4" type="string" value="launcher">
       <property name="items" type="array">
         <value type="string" value="nekos-chatgpt.desktop"/>
+      </property>
+    </property>
+    <!-- (numbered 14 because it was added later; it sits after ChatGPT) -->
+    <property name="plugin-14" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="nekos-claude.desktop"/>
       </property>
     </property>
     <property name="plugin-5" type="string" value="launcher">

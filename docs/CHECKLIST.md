@@ -22,7 +22,7 @@ changed.
 
 ## 2. Desktop
 
-- [ ] Bottom taskbar: fox menu button, Chromium, ChatGPT, Files and Terminal
+- [ ] Bottom taskbar: fox menu button, Chromium, ChatGPT, Claude, Files and Terminal
       icons, then open-window buttons, tray (network, Bluetooth, volume), clock,
       Show Desktop at the far right.
 - [ ] The app menu's Favourites list shows **Nekos Settings**.
@@ -39,10 +39,21 @@ changed.
       Optional: turn it on in **Nekos Settings**, sign out and in, then
       turn it off again.
 
+- [ ] Click the Claude taskbar icon. https://claude.ai/ opens in its own window.
+      It has its own switch in **Nekos Settings**, off by default.
+
 ## 4. Files
 
 - [ ] Open Files. Home, Desktop, Documents, Downloads are in the side pane.
 - [ ] Plug in a USB stick. It appears in the side pane and on the desktop.
+- [ ] Open **Neko PC** (desktop icon). Folders are at the top; under them
+      every drive with a bar and "free of" line. The USB stick is listed;
+      right-click it > Remove safely. On a PC that kept Windows, its drive
+      is listed too.
+- [ ] Copy a large file to the USB stick. A transfer window with a green
+      bar shows the progress, speed and time left.
+- [ ] Press Windows+Shift+S, drag over part of the screen, then paste with
+      Ctrl+V into a document or chat. A copy is in Pictures > Screenshots.
 
 ## 5. Change the wallpaper
 

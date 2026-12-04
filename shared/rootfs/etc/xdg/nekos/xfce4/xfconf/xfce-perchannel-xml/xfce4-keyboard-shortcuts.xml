@@ -13,6 +13,8 @@
       </property>
       <property name="&lt;Primary&gt;&lt;Shift&gt;Escape" type="string" value="nekos-taskmanager"/>
       <property name="Print" type="string" value="xfce4-screenshooter"/>
+      <!-- Windows+Shift+S: drag over part of the screen; the picture is copied (Ctrl+V) -->
+      <property name="&lt;Shift&gt;&lt;Super&gt;s" type="string" value="nekos-snip"/>
     </property>
   </property>
 </channel>

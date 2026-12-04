@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Neko PC
+GenericName=Drives and folders
+Comment=See this PC's drives, how full they are, and your folders
+Exec=nekos-pc
+Icon=nekos-pc
+Terminal=false
+Categories=System;FileTools;GTK;
+Keywords=pc;computer;drives;disk;space;storage;usb;this pc;my computer;folders;
+StartupNotify=true
+StartupWMClass=nekos-pc

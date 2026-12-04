@@ -42,8 +42,8 @@ from nekos_ui import label  # noqa: E402
 WIDTH, HEIGHT = 640, 580
 FAVOURITES_FILE = os.path.join(GLib.get_user_config_dir(), "nekos", "menu-favourites")
 DEFAULT_FAVOURITES = (
-    "chromium.desktop", "nekos-chatgpt.desktop", "nekos-appstore.desktop", "thunar.desktop",
-    "nekos-terminal.desktop",
+    "chromium.desktop", "nekos-chatgpt.desktop", "nekos-claude.desktop", "nekos-appstore.desktop",
+    "nekos-pc.desktop", "thunar.desktop", "nekos-terminal.desktop",
     "org.xfce.mousepad.desktop", "libreoffice-writer.desktop", "libreoffice-calc.desktop",
     "vlc.desktop", "xfce-settings-manager.desktop")
 

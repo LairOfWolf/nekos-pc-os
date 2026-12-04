@@ -2,10 +2,10 @@
 Version=1.0
 Type=Application
 Name=Nekos Settings
-Comment=Sign-in, ChatGPT and terminal options, and version information
+Comment=Sign-in, ChatGPT, Claude and terminal options, and version information
 Exec=nekos-settings
 Icon=nekos-fox
 Terminal=false
 Categories=Settings;System;X-XFCE-SettingsDialog;X-XFCE-SystemSettings;
-Keywords=nekos;about;version;autologin;sign-in;chatgpt;welcome;
+Keywords=nekos;about;version;autologin;sign-in;chatgpt;claude;welcome;
 StartupNotify=true

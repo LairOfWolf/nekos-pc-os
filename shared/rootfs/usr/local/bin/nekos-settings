@@ -518,6 +518,10 @@ class Settings(Gtk.Window):
             card, "Open ChatGPT when I sign in",
             "Starts the ChatGPT window automatically after sign-in.",
             out(["nekos-chatgpt-autostart", "status"]) == "on", self.on_chatgpt)
+        self.claude = self.option(
+            card, "Open Claude when I sign in",
+            "Starts the Claude window automatically after sign-in.",
+            out(["nekos-claude-autostart", "status"]) == "on", self.on_claude)
         self.header = self.option(
             card, "Show the welcome header in new terminals",
             "The small Nekos OS banner with the version number.",
@@ -545,6 +549,10 @@ class Settings(Gtk.Window):
 
     def on_chatgpt(self, _switch, state):
         subprocess.run(["nekos-chatgpt-autostart", "on" if state else "off"], stdout=subprocess.DEVNULL)
+        return False
+
+    def on_claude(self, _switch, state):
+        subprocess.run(["nekos-claude-autostart", "on" if state else "off"], stdout=subprocess.DEVNULL)
         return False
 
     def on_header(self, _switch, state):

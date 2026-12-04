@@ -1,8 +1,8 @@
 # Nekos OS
 
 Nekos OS for ordinary PCs and laptops (64-bit Intel/AMD): a familiar
-Windows 7-style Xfce desktop with original Neko fox artwork, Chromium with a
-ChatGPT shortcut, everyday apps, a Task Manager, and plain `apt` for
+Windows 7-style Xfce desktop with original Neko fox artwork, Chromium with
+ChatGPT and Claude shortcuts, everyday apps, a Task Manager, and plain `apt` for
 installing and updating, on a Debian 13 base with the firmware and drivers
 PCs need.
 
@@ -43,6 +43,10 @@ on that page, under Assets, take the file ending in `-pc-amd64.iso`
   The Nekos layer comes from this repository; no account or token is needed.
 - **Task Manager** (Ctrl+Shift+Esc): running apps and processes, live
   performance graphs and startup apps, in the Nekos look.
+- **Neko PC**: your folders and every drive, with a bar of how full each
+  one is, like "This PC" on Windows.
+- **Windows+Shift+S** copies a picture of part of the screen, ready to
+  paste.
 - **App Store** (Bazaar) to find and install apps with a few clicks, from
   Flathub. That includes Steam and other game launchers; see "Games" below.
 - `apt` in the terminal works as on any Debian system: `apt search`,

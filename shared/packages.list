@@ -36,6 +36,8 @@ upower
 xdg-user-dirs
 xdg-utils
 libnotify-bin
+# Puts a screenshot on the clipboard (Windows+Shift+S, see nekos-snip).
+xclip
 
 # --- File management and removable drives ---
 thunar

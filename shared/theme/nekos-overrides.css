@@ -196,6 +196,78 @@ notebook > header tab:checked:selected,
     -gtk-icon-shadow: none;
 }
 
+/* ---- Progress bars: the green glass bar of Windows 7 -----------------------
+   Seen most in the file manager's transfer window (copying, moving, deleting),
+   which shows what is going where, how much is done, the speed and the time
+   left. Two-tone gloss, no animation, so it costs nothing to draw. The bar
+   looks the same whether or not its window is the one in front (":backdrop"),
+   because a transfer window usually is not. */
+progressbar trough,
+progressbar trough:backdrop {
+    background-color: #e6e6e6;
+    background-image: linear-gradient(to bottom, #cfcfcf 0%, #eeeeee 45%, #dedede 50%, #d2d2d2 100%);
+    border: 1px solid #a6a6a6;
+    border-radius: 3px;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+progressbar progress,
+progressbar progress:backdrop {
+    background-color: #2bc24a;
+    background-image: linear-gradient(to bottom, #d2f7d6 0%, #7fe391 44%, #22bd40 50%, #3fd35b 100%);
+    border: 1px solid #1c9a34;
+    border-radius: 2px;
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.55);
+}
+progressbar.horizontal trough { min-height: 15px; padding: 0; }
+progressbar.horizontal progress { min-height: 13px; }
+progressbar.vertical trough { min-width: 15px; padding: 0; }
+progressbar.vertical progress { min-width: 13px; }
+
+/* These keep the slim bars they had: taskbar add-ons, the volume pop-up and
+   bars drawn over pictures or video. */
+.xfce4-panel.background progressbar trough,
+.xfce4-panel.background progressbar trough:backdrop {
+    background-color: #494949;
+    background-image: none;
+    border-color: #2a2a2a;
+    border-radius: 0;
+    box-shadow: none;
+}
+.xfce4-panel.background progressbar progress,
+.xfce4-panel.background progressbar progress:backdrop {
+    background-image: linear-gradient(to bottom, #f6bd62, #e79a1f);
+    border-color: #a9751f;
+    border-radius: 0;
+    box-shadow: none;
+}
+#XfceNotifyWindow progressbar.horizontal trough { min-height: 6px; padding: 1px 0; }
+#XfceNotifyWindow progressbar.horizontal progress { min-height: 8px; }
+progressbar.osd trough,
+progressbar.osd trough:backdrop {
+    min-height: 0;
+    min-width: 0;
+    background-color: transparent;
+    background-image: none;
+    border-style: none;
+    box-shadow: none;
+}
+progressbar.osd progress,
+progressbar.osd progress:backdrop {
+    min-height: 3px;
+    min-width: 3px;
+    background-color: #f1ac3e;
+    background-image: none;
+    border-style: none;
+    box-shadow: none;
+}
+.osd progressbar trough,
+.osd progressbar trough:backdrop {
+    background-color: rgba(0, 0, 0, 0.5);
+    background-image: none;
+    border-color: rgba(0, 0, 0, 0.7);
+    box-shadow: none;
+}
+
 /* Volume button: match the size of the tray icons beside it */
 .xfce4-panel.background #pulseaudio-button image {
     -gtk-icon-transform: scale(0.72);

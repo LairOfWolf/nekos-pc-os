@@ -115,6 +115,81 @@ if [ ! -e "$conf/placement-set" ] && command -v xfconf-query >/dev/null 2>&1; th
     : > "$conf/placement-set"
 fi
 
+# Windows+Shift+S (a picture of part of the screen, copied for Ctrl+V):
+# accounts from before 0.4.7 do not have the shortcut. Add it once, unless
+# that key combination is already used for something.
+if [ ! -e "$conf/snip-shortcut-set" ] && command -v xfconf-query >/dev/null 2>&1; then
+    prop='/commands/custom/<Shift><Super>s'
+    if [ -z "$(xfconf-query -c xfce4-keyboard-shortcuts -p "$prop" 2>/dev/null)" ]; then
+        xfconf-query -c xfce4-keyboard-shortcuts -p "$prop" -n -t string -s nekos-snip
+    fi
+    : > "$conf/snip-shortcut-set"
+fi
+
+# Claude on the taskbar: accounts from before 0.4.7 have ChatGPT there but not
+# Claude. Add it once, straight after ChatGPT. A taskbar without the ChatGPT
+# button was rearranged by its owner and is left alone (Claude is in the menu).
+if [ ! -e "$conf/claude-launcher-set" ] && command -v xfconf-query >/dev/null 2>&1; then
+    pq() { xfconf-query -c xfce4-panel "$@" 2>/dev/null; }
+    copies="${XDG_CONFIG_HOME:-$HOME/.config}/xfce4/panel"
+    chat=""
+    claude=""
+    top=0
+    for prop in $(pq -p /plugins -l | grep -E '^/plugins/plugin-[0-9]+$'); do
+        id=${prop##*-}
+        [ "$id" -gt "$top" ] && top=$id
+        [ "$(pq -p "$prop")" = launcher ] || continue
+        for item in $(pq -p "$prop/items" | grep '\.desktop$'); do
+            # The button is either named after the app, or is the taskbar's own
+            # copy of the launcher: then look at what the copy starts.
+            what=$item
+            if [ -f "$copies/launcher-$id/$item" ]; then
+                what=$(sed -n 's/^Exec=//p' "$copies/launcher-$id/$item" | head -n 1)
+            fi
+            case $what in
+                nekos-chatgpt*) chat=$id ;;
+                nekos-claude*) claude=$id ;;
+            esac
+        done
+    done
+    if [ -n "$chat" ] && [ -z "$claude" ]; then
+        new=$((top + 1))
+        for panel in $(pq -p /panels -l | grep -E '^/panels/panel-[0-9]+/plugin-ids$'); do
+            ids=$(pq -p "$panel" | grep -E '^[0-9]+$')
+            echo "$ids" | grep -qx "$chat" || continue
+            set --
+            for id in $ids; do
+                set -- "$@" -t int -s "$id"
+                [ "$id" = "$chat" ] && set -- "$@" -t int -s "$new"
+            done
+            pq -p "/plugins/plugin-$new" -n -t string -s launcher
+            pq -p "/plugins/plugin-$new/items" -n -a -t string -s nekos-claude.desktop
+            pq -p "$panel" -n -a "$@"
+            # The taskbar reads its buttons when it starts: start it again.
+            (sleep 5; xfce4-panel -r >/dev/null 2>&1) &
+            break
+        done
+    fi
+    : > "$conf/claude-launcher-set"
+fi
+
+# Neko PC: put its icon on the desktop, once. Delete the icon if you do not
+# want it there; Neko PC stays in the app menu.
+if [ ! -e "$conf/pc-icon-set" ] && [ -r /usr/share/applications/nekos-pc.desktop ]; then
+    desk=$(xdg-user-dir DESKTOP 2>/dev/null)
+    if [ -n "$desk" ] && [ "$desk" != "$HOME" ] && [ -d "$desk" ]; then
+        icon="$desk/nekos-pc.desktop"
+        if [ ! -e "$icon" ]; then
+            cp /usr/share/applications/nekos-pc.desktop "$icon"
+            chmod 755 "$icon"
+            # Mark it as trusted, so it opens without a question first.
+            gio set --type=string "$icon" metadata::trusted true 2>/dev/null
+            gio set --type=string "$icon" metadata::xfce-exe-checksum "$(sha256sum "$icon" | cut -f1 -d' ')" 2>/dev/null
+        fi
+        : > "$conf/pc-icon-set"
+    fi
+fi
+
 # Graphics: if the start-up safety net had to fall back to the basic driver
 # (NVIDIA's own is installed but could not be used), say so once per sign-in.
 if [ -r /run/nekos/gpu-fallback ] && command -v notify-send >/dev/null 2>&1; then

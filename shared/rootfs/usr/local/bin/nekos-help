@@ -19,10 +19,12 @@ Apps (standard Debian tools)
 
 Nekos OS tools
   nekos-version                 show version, base system and kernel
-  nekos-settings                Nekos Settings: sign-in, ChatGPT, terminal options
+  nekos-settings                Nekos Settings: sign-in, ChatGPT, Claude, terminal options
+  nekos-pc                      Neko PC: this PC's drives, how full they are, your folders
   nekos-taskmanager             Task Manager: running apps, CPU and memory, startup apps
   nekos-header on|off           show or hide the terminal welcome header
   nekos-chatgpt-autostart on|off   open ChatGPT at sign-in (off by default)
+  nekos-claude-autostart on|off    open Claude at sign-in (off by default)
   sudo nekos-autologin on|off   sign in automatically at start
   nekos-desktop-reset           restore the default taskbar and desktop layout
   sudo nekos-update             get Nekos OS changes from GitHub
@@ -37,4 +39,5 @@ Shortcuts
   Super (Windows key)  app menu          Ctrl+Alt+T  terminal
   Super+E  files       Super+D  show desktop        Alt+Tab  switch windows
   Ctrl+Shift+Esc  Task Manager
+  Super+Shift+S  picture of part of the screen, copied (paste with Ctrl+V)
 EOF

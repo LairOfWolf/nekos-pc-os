@@ -6,6 +6,31 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.7 - Neko PC, Claude, Windows+Shift+S, transfer bar (revision `alpha-8`)
+
+Arrives as an update. Sign out and back in afterwards.
+
+- **Neko PC.** A window like "This PC": your folders, and every drive with a
+  bar of how full it is and how much is free. That covers the Nekos OS drive,
+  other drives inside the PC (the Windows one on a dual-boot PC), USB sticks
+  and discs. Double-click to open, right-click a USB stick to remove it
+  safely, and it follows drives as they are plugged in and taken out. Sizes
+  are counted the way Windows counts them, so the same drive reads the same
+  in both. It is on the desktop, in the app menu, and `nekos-pc` in a
+  terminal.
+  A drive inside the PC now opens without asking for the password (for the
+  administrator signed in at the PC); formatting and partitioning still ask.
+- **Claude.** A Claude button on the taskbar, next to ChatGPT, opening
+  https://claude.ai/ in its own window. **Nekos Settings > Desktop** has
+  "Open Claude when I sign in" under the ChatGPT switch (off by default).
+- **Windows+Shift+S.** Drag over part of the screen and the picture is
+  copied: paste it anywhere with Ctrl+V. A copy is kept in Pictures >
+  Screenshots. (Print Screen still opens the screenshot tool.)
+- **Transfer window.** Copying or moving files shows the file manager's
+  transfer window with a Windows 7-style green bar: what is going where, how
+  much is done, the speed and the time left, with pause and stop buttons.
+  Other progress bars get the same look.
+
 ## 0.4.6 - windows in the middle, and a safe NVIDIA driver (revision `alpha-7`)
 
 Arrives as an update. Sign out and back in afterwards.

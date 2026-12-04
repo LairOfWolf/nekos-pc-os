@@ -1,0 +1,538 @@
+#!/usr/bin/env python3
+"""Neko PC: this PC's folders and drives in one window.
+
+    Folders              Desktop, Documents, Downloads, Music, Pictures, Videos
+    Devices and drives   the Nekos OS drive, other drives inside the PC (the
+                         Windows one on a dual-boot PC), USB sticks, discs
+
+Each drive shows a bar of how full it is and how much is free. Double-click
+(or press Enter) to open something in the file manager; right-click a USB
+stick to remove it safely. The window follows drives as they are plugged in
+and taken out.
+
+    nekos-pc      open the window (or bring it to the front if it is open)
+"""
+import os
+import re
+import socket
+import sys
+
+sys.path.insert(0, "/usr/local/lib/nekos")
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+
+import nekos_ui as ui  # noqa: E402
+from nekos_ui import label  # noqa: E402
+
+ICON = 48
+TILE_WIDTH = 268
+BAR_WIDTH = 188
+NEARLY_FULL = 0.90          # the bar turns red from here, as it does on Windows
+# The name the system makes up for a drive without one, such as "32 GB Volume".
+NO_LABEL = re.compile(r"^[\d.,]+\s+\S+ Volume$")
+
+CSS = b"""
+.nk-pc flowbox { background-color: transparent; }
+.nk-pc flowboxchild { border: 1px solid transparent; border-radius: 4px; padding: 0; outline: none; }
+.nk-pc flowboxchild:hover { background-color: rgba(255,255,255,0.06); }
+.nk-pc flowboxchild:selected { background-color: rgba(47,217,230,0.16); border-color: rgba(47,217,230,0.50); }
+.nk-pc .nk-pc-name { font-size: 10.5pt; color: #ffffff; }
+.nk-pc .nk-pc-group { font-size: 10.5pt; color: #9db4d8; }
+.nk-pc progressbar trough { min-height: 15px; min-width: 40px; background-image: none; background-color: #1b2742;
+    border: 1px solid rgba(255,255,255,0.22); border-radius: 0; box-shadow: none; padding: 0; }
+.nk-pc progressbar progress { min-height: 15px; min-width: 1px; background-image: none; background-color: #26a0da;
+    border: none; border-radius: 0; box-shadow: none; margin: 0; }
+.nk-pc progressbar.nk-pc-full progress { background-color: #da2626; }
+menu.nk-pc-menu { background-color: #17223b; border: 1px solid rgba(255,255,255,0.16); padding: 4px; }
+menu.nk-pc-menu menuitem { padding: 6px 14px; border-radius: 6px; color: #e8f0ff; }
+menu.nk-pc-menu menuitem label { color: #e8f0ff; }
+menu.nk-pc-menu menuitem:hover { background-color: rgba(47,217,230,0.22); }
+menu.nk-pc-menu menuitem:hover label { color: #ffffff; }
+.nk-pc .nk-pc-foot { background-color: #0e1629; border-top: 1px solid rgba(255,255,255,0.07); }
+"""
+
+FOLDERS = (
+    (GLib.UserDirectory.DIRECTORY_DESKTOP, "user-desktop"),
+    (GLib.UserDirectory.DIRECTORY_DOCUMENTS, "folder-documents"),
+    (GLib.UserDirectory.DIRECTORY_DOWNLOAD, "folder-download"),
+    (GLib.UserDirectory.DIRECTORY_MUSIC, "folder-music"),
+    (GLib.UserDirectory.DIRECTORY_PICTURES, "folder-pictures"),
+    (GLib.UserDirectory.DIRECTORY_VIDEOS, "folder-videos"),
+)
+
+HINT = "Double-click to open. Right-click a USB drive to remove it safely."
+WINDOWS_DRIVE_HINT = (
+    "If this is the Windows drive: Windows keeps it locked while it is only asleep. "
+    "Start Windows, then hold Shift while you click Shut down, and try again from Nekos OS.")
+
+
+def fmt_size(count):
+    """A size the way Windows shows it (1 GB = 1024 MB, three figures), so the
+    same drive reads the same in both systems on a dual-boot PC."""
+    value = float(count)
+    for unit in ("bytes", "KB", "MB", "GB", "TB", "PB"):
+        if value < 1024 or unit == "PB":
+            break
+        value /= 1024
+    if unit == "bytes":
+        return "%d bytes" % count
+    if value >= 100:
+        return "%.0f %s" % (value, unit)
+    if value >= 10:
+        return "%.1f %s" % (value, unit)
+    return "%.2f %s" % (value, unit)
+
+
+def device_size(device):
+    """Size in bytes of a drive that is not opened yet (from the kernel), or 0."""
+    try:
+        name = os.path.basename(os.path.realpath(device))
+        with open("/sys/class/block/%s/size" % name, encoding="ascii") as fh:
+            return int(fh.read()) * 512
+    except (OSError, ValueError, TypeError):
+        return 0
+
+
+def on_usb(device):
+    """True for a drive that is plugged in by USB (a stick, or an external disk)."""
+    try:
+        return "/usb" in os.path.realpath("/sys/class/block/%s" % os.path.basename(os.path.realpath(device)))
+    except (OSError, TypeError):
+        return False
+
+
+def release():
+    data = {}
+    try:
+        with open("/etc/nekos-release", encoding="utf-8") as fh:
+            for line in fh:
+                if "=" in line:
+                    key, value = line.strip().split("=", 1)
+                    data[key] = value.strip('"')
+    except OSError:
+        pass
+    return data
+
+
+class Entry:
+    """One tile: a folder, or a drive (opened or not)."""
+
+    def __init__(self, key, name, icon, root=None, volume=None, mount=None, removable=False,
+                 size=0, kind="drive"):
+        self.key = key
+        self.name = name
+        self.icon = icon            # Gio.Icon
+        self.root = root            # Gio.File when it can be opened right now
+        self.volume = volume
+        self.mount = mount
+        self.removable = removable
+        self.size = size            # known size of a drive that is not opened yet
+        self.kind = kind            # "folder" or "drive"
+        self.bar = None
+        self.info = None
+
+    def usage(self):
+        """(total, free) in bytes for an opened drive, or None."""
+        if self.root is None:
+            return None
+        try:
+            info = self.root.query_filesystem_info("filesystem::size,filesystem::free", None)
+        except GLib.Error:
+            return None
+        total = info.get_attribute_uint64("filesystem::size")
+        free = info.get_attribute_uint64("filesystem::free")
+        return (total, free) if total else None
+
+
+class Tile(Gtk.FlowBoxChild):
+    def __init__(self, entry):
+        super().__init__()
+        self.entry = entry
+        self.set_halign(Gtk.Align.START)
+        row = Gtk.Box(spacing=12)
+        row.set_border_width(8)
+        row.set_size_request(TILE_WIDTH, -1)
+        picture = Gtk.Image.new_from_gicon(entry.icon, Gtk.IconSize.DIALOG)
+        picture.set_pixel_size(ICON)
+        picture.set_valign(Gtk.Align.CENTER)
+        row.pack_start(picture, False, False, 0)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        text.set_valign(Gtk.Align.CENTER)
+        name = label(entry.name, "nk-pc-name", ellipsize=True)
+        name.set_max_width_chars(24)
+        text.pack_start(name, False, False, 0)
+        if entry.kind == "drive":
+            entry.bar = Gtk.ProgressBar()
+            entry.bar.set_size_request(BAR_WIDTH, -1)
+            entry.bar.set_halign(Gtk.Align.START)
+            entry.bar.set_no_show_all(True)
+            text.pack_start(entry.bar, False, False, 0)
+            entry.info = label("", "nk-dim", "nk-small", ellipsize=True)
+            text.pack_start(entry.info, False, False, 0)
+        row.pack_start(text, True, True, 0)
+        self.add(row)
+
+    def refresh(self):
+        """Bring the bar and the "free of" line up to date."""
+        entry = self.entry
+        if entry.kind != "drive":
+            return
+        used = entry.usage()
+        if used is None:
+            entry.bar.hide()
+            if entry.root is None and entry.size:
+                entry.info.set_text("%s  -  double-click to open" % fmt_size(entry.size))
+            elif entry.root is None:
+                entry.info.set_text("Double-click to open")
+            else:
+                entry.info.set_text("")
+            return
+        total, free = used
+        fraction = min(1.0, max(0.0, (total - free) / total))
+        entry.bar.set_fraction(fraction)
+        ctx = entry.bar.get_style_context()
+        if fraction >= NEARLY_FULL:
+            ctx.add_class("nk-pc-full")
+        else:
+            ctx.remove_class("nk-pc-full")
+        entry.bar.show()
+        entry.info.set_text("%s free of %s" % (fmt_size(free), fmt_size(total)))
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, application):
+        super().__init__(application=application, title="Neko PC")
+        self.set_default_size(920, 620)
+        self.set_icon_name("nekos-pc")
+        self.set_wmclass("nekos-pc", "nekos-pc")
+        ctx = self.get_style_context()
+        ctx.add_class("nk")
+        ctx.add_class("nk-pc")
+        ui.apply_css()
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
+
+        self.syncing = False
+        self.rebuild_id = 0
+        self.monitor = Gio.VolumeMonitor.get()
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(outer)
+
+        # --- heading -----------------------------------------------------------
+        head = Gtk.Box(spacing=14)
+        head.set_border_width(18)
+        head.pack_start(ui.icon("nekos-pc", 44, "computer"), False, False, 0)
+        words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        words.set_valign(Gtk.Align.CENTER)
+        words.pack_start(label("Neko PC", "nk-title"), False, False, 0)
+        facts = release()
+        about = socket.gethostname()
+        if facts.get("NEKOS_VERSION"):
+            about += "   -   Nekos OS %s" % facts["NEKOS_VERSION"]
+        words.pack_start(label(about, "nk-dim", "nk-small"), False, False, 0)
+        head.pack_start(words, True, True, 0)
+        outer.pack_start(head, False, False, 0)
+
+        # --- the two groups ----------------------------------------------------
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        body.set_margin_start(18)
+        body.set_margin_end(18)
+        body.set_margin_bottom(14)
+        scroller.add(body)
+        outer.pack_start(scroller, True, True, 0)
+
+        self.folders_title, self.folders_box = self.group(body, "Folders")
+        self.drives_title, self.drives_box = self.group(body, "Devices and drives")
+
+        # --- foot ----------------------------------------------------------------
+        foot = Gtk.Box(spacing=12)
+        foot.get_style_context().add_class("nk-pc-foot")
+        self.count = label("", "nk-dim", "nk-small")
+        self.count.set_margin_start(18)
+        self.count.set_margin_top(7)
+        self.count.set_margin_bottom(7)
+        foot.pack_start(self.count, False, False, 0)
+        self.note = label(HINT, "nk-dim", "nk-small", xalign=1.0, ellipsize=True)
+        self.note_id = 0
+        self.note.set_margin_end(18)
+        foot.pack_end(self.note, True, True, 0)
+        outer.pack_start(foot, False, False, 0)
+
+        self.fill_folders()
+        self.fill_drives()
+
+        for signal in ("mount-added", "mount-removed", "mount-changed", "volume-added", "volume-removed",
+                       "volume-changed", "drive-connected", "drive-disconnected", "drive-changed"):
+            self.monitor.connect(signal, self.on_monitor)
+        GLib.timeout_add_seconds(4, self.on_tick)
+        self.connect("key-press-event", self.on_key)
+
+    # --- building ----------------------------------------------------------------
+    def group(self, parent, title):
+        """A heading with a line to the right, as in "Devices and drives (3)"."""
+        head = Gtk.Box(spacing=10)
+        head.set_margin_top(10)
+        head.set_margin_bottom(2)
+        text = label(title, "nk-pc-group")
+        head.pack_start(text, False, False, 0)
+        line = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        line.set_valign(Gtk.Align.CENTER)
+        head.pack_start(line, True, True, 0)
+        parent.pack_start(head, False, False, 0)
+        box = Gtk.FlowBox()
+        box.set_homogeneous(True)
+        box.set_min_children_per_line(1)
+        box.set_max_children_per_line(8)
+        box.set_column_spacing(6)
+        box.set_row_spacing(4)
+        box.set_valign(Gtk.Align.START)
+        box.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        box.set_activate_on_single_click(False)
+        box.connect("child-activated", lambda _box, child: self.open(child.entry))
+        box.connect("selected-children-changed", self.on_selected)
+        box.connect("button-press-event", self.on_button)
+        parent.pack_start(box, False, False, 0)
+        return text, box
+
+    def fill_folders(self):
+        home = GLib.get_home_dir()
+        count = 0
+        for kind, icon in FOLDERS:
+            path = GLib.get_user_special_dir(kind)
+            if not path or path == home or not os.path.isdir(path):
+                continue
+            entry = Entry("folder:" + path, os.path.basename(path), Gio.ThemedIcon.new_with_default_fallbacks(icon),
+                          root=Gio.File.new_for_path(path), kind="folder")
+            self.folders_box.add(Tile(entry))
+            count += 1
+        self.folders_title.set_text("Folders (%d)" % count)
+        self.folders = count
+
+    def drives(self):
+        """Every drive to show, the Nekos OS one first."""
+        system = Gio.EmblemedIcon.new(Gio.ThemedIcon.new_with_default_fallbacks("drive-harddisk"),
+                                      Gio.Emblem.new(Gio.ThemedIcon.new("nekos-fox")))
+        found = [Entry("system", "Nekos OS (System)", system, root=Gio.File.new_for_path("/"))]
+        others = []
+        seen = set()
+        for volume in self.monitor.get_volumes():
+            mount = volume.get_mount()
+            root = mount.get_root() if mount else None
+            if root is not None and root.get_path() == "/":
+                continue
+            drive = volume.get_drive()
+            device = volume.get_identifier(Gio.VOLUME_IDENTIFIER_KIND_UNIX_DEVICE)
+            removable = bool(drive and (drive.is_removable() or drive.is_media_removable() or drive.can_eject()))
+            removable = removable or on_usb(device)
+            key = "volume:" + (volume.get_uuid() or device or volume.get_name())
+            if key in seen:
+                continue
+            seen.add(key)
+            name = volume.get_name()
+            if NO_LABEL.match(name):
+                # A drive nobody named: call it what Windows would.
+                name = "USB Drive" if removable else "Local Disk"
+            others.append(Entry(key, name, volume.get_icon(), root=root, volume=volume, mount=mount,
+                                removable=removable, size=device_size(device) if device else 0))
+        for mount in self.monitor.get_mounts():
+            if mount.get_volume() is not None or mount.is_shadowed():
+                continue
+            root = mount.get_root()
+            key = "mount:" + root.get_uri()
+            if key in seen:
+                continue
+            seen.add(key)
+            others.append(Entry(key, mount.get_name(), mount.get_icon(), root=root, mount=mount, removable=True))
+        others.sort(key=lambda e: (e.removable, e.name.lower()))
+        return found + others
+
+    def fill_drives(self):
+        chosen = None
+        picked = self.drives_box.get_selected_children()
+        if picked:
+            chosen = picked[0].entry.key
+        for child in self.drives_box.get_children():
+            self.drives_box.remove(child)
+        entries = self.drives()
+        for entry in entries:
+            tile = Tile(entry)
+            self.drives_box.add(tile)
+            tile.show_all()
+            tile.refresh()
+            if entry.key == chosen:
+                self.drives_box.select_child(tile)
+        self.drives_title.set_text("Devices and drives (%d)" % len(entries))
+        total = self.folders + len(entries)
+        self.count.set_text("%d items" % total)
+
+    # --- keeping up to date ----------------------------------------------------------
+    def on_monitor(self, *_args):
+        # Plugging a drive in sends several signals in a row: rebuild once.
+        if not self.rebuild_id:
+            self.rebuild_id = GLib.timeout_add(350, self.on_rebuild)
+
+    def on_rebuild(self):
+        self.rebuild_id = 0
+        self.fill_drives()
+        return False
+
+    def on_tick(self):
+        for tile in self.drives_box.get_children():
+            tile.refresh()
+        return True
+
+    # --- selecting and opening ---------------------------------------------------------
+    def on_selected(self, box):
+        if self.syncing or not box.get_selected_children():
+            return
+        other = self.drives_box if box is self.folders_box else self.folders_box
+        self.syncing = True
+        other.unselect_all()
+        self.syncing = False
+
+    def on_key(self, _widget, event):
+        if event.keyval == Gdk.KEY_F5:
+            self.fill_drives()
+            return True
+        if event.keyval == Gdk.KEY_w and event.state & Gdk.ModifierType.CONTROL_MASK:
+            self.close()
+            return True
+        return False
+
+    def on_button(self, box, event):
+        if event.button != 3:
+            return False
+        child = box.get_child_at_pos(int(event.x), int(event.y))
+        if child is None:
+            return False
+        box.select_child(child)
+        entry = child.entry
+        menu = Gtk.Menu()
+        menu.get_style_context().add_class("nk-pc-menu")
+        item = Gtk.MenuItem(label="Open")
+        item.connect("activate", lambda _i: self.open(entry))
+        menu.append(item)
+        if entry.kind == "drive" and entry.removable and (entry.volume or entry.mount):
+            item = Gtk.MenuItem(label="Remove safely" if entry.volume else "Disconnect")
+            item.connect("activate", lambda _i: self.remove(entry))
+            menu.append(item)
+        menu.show_all()
+        menu.attach_to_widget(child, None)
+        menu.popup_at_pointer(event)
+        return True
+
+    def say(self, text, seconds=8):
+        """Show a line at the bottom for a while, then the usual hint again."""
+        if self.note_id:
+            GLib.source_remove(self.note_id)
+            self.note_id = 0
+        self.note.set_text(text)
+        if seconds:
+            self.note_id = GLib.timeout_add_seconds(seconds, self.unsay)
+
+    def unsay(self):
+        if self.note_id:
+            GLib.source_remove(self.note_id)
+        self.note_id = 0
+        self.note.set_text(HINT)
+        return False
+
+    def launch(self, location):
+        try:
+            Gio.AppInfo.launch_default_for_uri(location.get_uri(), self.get_display().get_app_launch_context())
+        except GLib.Error as err:
+            self.problem("That could not be opened.", err.message)
+
+    def open(self, entry):
+        if entry.root is not None:
+            self.launch(entry.root)
+            return
+        volume = entry.volume
+        if volume is None or not volume.can_mount():
+            return
+
+        def mounted(vol, result):
+            self.unsay()
+            try:
+                vol.mount_finish(result)
+            except GLib.Error as err:
+                if not err.matches(Gio.io_error_quark(), Gio.IOErrorEnum.FAILED_HANDLED):
+                    self.problem("\"%s\" could not be opened." % entry.name,
+                                 "%s\n\n%s" % (err.message, WINDOWS_DRIVE_HINT))
+                return
+            mount = vol.get_mount()
+            if mount is not None:
+                self.launch(mount.get_root())
+
+        self.say("Opening \"%s\"..." % entry.name, 0)
+        volume.mount(Gio.MountMountFlags.NONE, Gtk.MountOperation.new(self), None, mounted)
+
+    def remove(self, entry):
+        operation = Gtk.MountOperation.new(self)
+        flags = Gio.MountUnmountFlags.NONE
+
+        def finished(source, result, finish, unmounted=False):
+            try:
+                finish(result)
+            except GLib.Error as err:
+                if not err.matches(Gio.io_error_quark(), Gio.IOErrorEnum.FAILED_HANDLED):
+                    self.problem("\"%s\" could not be removed yet." % entry.name, err.message)
+                return
+            # An external disk is also switched off where it can be, so it stops spinning.
+            drive = entry.volume.get_drive() if entry.volume is not None else None
+            if unmounted and drive is not None and drive.can_stop():
+                drive.stop(flags, None, None, None)
+            self.say("\"%s\" can be taken out now." % entry.name, 12)
+
+        volume, mount = entry.volume, entry.mount
+        if volume is not None and volume.can_eject():
+            volume.eject_with_operation(flags, operation, None,
+                                        lambda s, r: finished(s, r, s.eject_with_operation_finish))
+        elif mount is not None and mount.can_eject():
+            mount.eject_with_operation(flags, operation, None,
+                                       lambda s, r: finished(s, r, s.eject_with_operation_finish))
+        elif mount is not None and mount.can_unmount():
+            mount.unmount_with_operation(flags, operation, None,
+                                         lambda s, r: finished(s, r, s.unmount_with_operation_finish, True))
+        else:
+            self.say("\"%s\" is not in use. It can be taken out." % entry.name, 12)
+
+    def problem(self, title, detail):
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.WARNING,
+                                   buttons=Gtk.ButtonsType.OK, text=title)
+        dialog.format_secondary_text(detail)
+        dialog.run()
+        dialog.destroy()
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="os.nekos.PC", flags=Gio.ApplicationFlags.FLAGS_NONE)
+        self.window = None
+
+    def do_activate(self):
+        if self.window is None:
+            self.window = Window(self)
+            self.window.show_all()
+            for tile in self.window.drives_box.get_children():
+                tile.refresh()
+            # Nothing is picked until you pick it.
+            self.window.folders_box.unselect_all()
+            self.window.set_focus(None)
+        self.window.present()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        sys.exit(0)
+    GLib.set_prgname("nekos-pc")
+    sys.exit(App().run(sys.argv[:1]))

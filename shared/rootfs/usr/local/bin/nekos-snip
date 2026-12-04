@@ -1,0 +1,15 @@
+#!/bin/sh
+# Windows+Shift+S: take a picture of part of the screen.
+#
+# The pointer turns into a cross: drag over the part you want (Esc cancels).
+# The picture is copied, so Ctrl+V pastes it wherever you like, and a copy is
+# kept in Pictures > Screenshots.
+#
+#   nekos-snip           choose a part of the screen
+#   nekos-snip --full    the whole screen, at once
+#
+# xfce4-screenshooter takes the picture and hands the file to
+# /usr/local/lib/nekos/snip-save, which copies and keeps it.
+mode=-r
+[ "${1:-}" = --full ] && mode=-f
+exec xfce4-screenshooter "$mode" -o /usr/local/lib/nekos/snip-save

@@ -68,13 +68,21 @@ check "paw pointer is installed" test -s /usr/share/icons/Nekos/cursors/left_ptr
 check "paw pointer is the system default" grep -q "Inherits=Nekos" /usr/share/icons/default/index.theme
 check "icon and pointer theme is the default" grep -q 'IconThemeName.*"Nekos"' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml
 check "installer media is kept off the desktop" test -s /etc/udev/rules.d/90-nekos-installer-media.rules
-for icon in nekos-fox nekos-start nekos-terminal nekos-chatgpt; do
+for icon in nekos-fox nekos-start nekos-terminal nekos-chatgpt nekos-claude nekos-pc; do
     check "icon $icon" test -s "/usr/share/icons/hicolor/scalable/apps/$icon.svg"
 done
-for d in nekos-terminal nekos-chatgpt nekos-settings; do
+for d in nekos-terminal nekos-chatgpt nekos-claude nekos-pc nekos-settings; do
     check "launcher $d.desktop" test -s "/usr/share/applications/$d.desktop"
 done
 check "ChatGPT shortcut targets https://chatgpt.com/" grep -q 'URL=https://chatgpt.com/$' /usr/local/bin/nekos-chatgpt
+check "Claude shortcut targets https://claude.ai/" grep -q 'URL=https://claude.ai/$' /usr/local/bin/nekos-claude
+check "Claude is on the taskbar, after ChatGPT" grep -q 'nekos-claude.desktop' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+check "Claude autostart is off by default" bash -c '! ls /etc/xdg/autostart/ /etc/skel/.config/autostart/ 2>/dev/null | grep -qi claude'
+check "Neko PC is installed" test -x /usr/local/bin/nekos-pc
+check "Neko PC has no mistakes in it" python3 -c 'import ast; ast.parse(open("/usr/local/bin/nekos-pc").read())'
+check "Windows+Shift+S takes a picture of part of the screen" grep -q 'Super&gt;s" type="string" value="nekos-snip"' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml
+check "the screenshot tools are installed" bash -c 'test -x /usr/local/bin/nekos-snip && test -x /usr/local/lib/nekos/snip-save && command -v xclip && command -v xfce4-screenshooter'
+check "transfer window has the green bar" grep -q 'progressbar progress' /usr/share/themes/Nekos/gtk-3.0/gtk.css
 check "ChatGPT autostart is off by default" bash -c '! ls /etc/xdg/autostart/ /etc/skel/.config/autostart/ 2>/dev/null | grep -qi chatgpt'
 check "Ctrl+Alt+T opens the Nekos terminal" grep -q 'Alt&gt;t" type="string" value="nekos-terminal"' \
     /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml

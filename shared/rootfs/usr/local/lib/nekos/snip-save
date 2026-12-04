@@ -1,0 +1,25 @@
+#!/bin/sh
+# Second half of nekos-snip: gets the picture file from xfce4-screenshooter,
+# keeps a copy in Pictures > Screenshots and puts the picture on the clipboard.
+shot=${1:-}
+[ -s "$shot" ] || exit 0
+
+pictures=$(xdg-user-dir PICTURES 2>/dev/null)
+[ -n "$pictures" ] && [ "$pictures" != "$HOME" ] || pictures="$HOME/Pictures"
+folder="$pictures/Screenshots"
+mkdir -p "$folder"
+kept="$folder/Screenshot $(date '+%Y-%m-%d %H.%M.%S').png"
+cp "$shot" "$kept" 2>/dev/null || kept=$shot
+
+# xclip stays in the background holding the picture until something else is
+# copied, which is how the clipboard works on this desktop.
+if command -v xclip >/dev/null 2>&1; then
+    xclip -selection clipboard -t image/png -i "$kept"
+    copied="Paste it with Ctrl+V. "
+else
+    copied=""
+fi
+if command -v notify-send >/dev/null 2>&1; then
+    notify-send -i "$kept" -t 5000 "Screenshot copied" "${copied}A copy is in Pictures > Screenshots."
+fi
+exit 0

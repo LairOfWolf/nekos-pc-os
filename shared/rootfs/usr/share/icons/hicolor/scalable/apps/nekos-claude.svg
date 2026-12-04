@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Nekos OS shortcut icon for the Claude web app: a warm chat bubble with a "C".
+     Original artwork; deliberately not the Anthropic logo. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bubble" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3a987"/>
+      <stop offset="0.5" stop-color="#dd7450"/>
+      <stop offset="1" stop-color="#b9502f"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M26 12 H102 a18 18 0 0 1 18 18 V76 a18 18 0 0 1 -18 18 H62 L34 118 V94 H26 a18 18 0 0 1 -18 -18 V30 a18 18 0 0 1 18 -18 Z"
+        fill="url(#bubble)" stroke="#7a2f18" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M26 16 H102 a14 14 0 0 1 14 14 V50 Q64 36 12 50 V30 a14 14 0 0 1 14 -14 Z" fill="url(#shine)"/>
+  <!-- the letter C, drawn as an open ring so no font is needed -->
+  <path d="M82.4 34.6 A26 26 0 1 0 82.4 71.4" fill="none" stroke="#7a2f18" stroke-opacity="0.35"
+        stroke-width="15" stroke-linecap="round" transform="translate(0 2)"/>
+  <path d="M82.4 34.6 A26 26 0 1 0 82.4 71.4" fill="none" stroke="#fff8f0" stroke-width="12" stroke-linecap="round"/>
+</svg>
