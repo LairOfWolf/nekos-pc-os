@@ -43,6 +43,13 @@ read_list() { sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$1"; }
 
 mkdir -p "$STATE"
 
+# A wrong clock makes every download below fail (signed files look "not valid
+# yet"), so put it right first. Quietly does nothing where the clock is fine,
+# where there is no network, and while an image is being built.
+if [ -d /run/systemd/system ] && [ -f "$HERE/rootfs/usr/local/lib/nekos/clock-check" ]; then
+    sh "$HERE/rootfs/usr/local/lib/nekos/clock-check" || true
+fi
+
 # --- 1. Packages -------------------------------------------------------------
 log "Installing packages"
 PKGS=()
@@ -224,12 +231,15 @@ fi
 log "Enabling services"
 systemctl enable NetworkManager.service lightdm.service nekos-firstboot.service
 systemctl enable bluetooth.service 2>/dev/null || true
+systemctl enable systemd-timesyncd.service 2>/dev/null || true
 systemctl set-default graphical.target
 # On a running system (an update): load new or changed service files and
 # permission rules now. Inside an image build these are ignored.
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
     systemctl try-reload-or-restart polkit.service || true
+    # Start keeping the clock right straight away (new in 0.4.4).
+    timedatectl set-ntp true 2>/dev/null || true
     # Drive rules (the installer media stays off the desktop).
     udevadm control --reload || true
     udevadm trigger --subsystem-match=block --action=change || true

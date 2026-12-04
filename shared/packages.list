@@ -105,6 +105,9 @@ htop
 file
 locales
 tzdata
+# Keeps the clock right from the internet. Without it a PC whose built-in
+# clock is wrong cannot update: signed update files look "not valid yet".
+systemd-timesyncd
 keyboard-configuration
 console-setup
 usbutils

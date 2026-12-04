@@ -88,6 +88,8 @@ for pkg in flatpak libfuse2t64 xdg-desktop-portal-gtk qt5-gtk-platformtheme gnom
 done
 check "Flathub source is configured" bash -c 'flatpak remotes --system | grep -q "^flathub"'
 check "App Store launcher is installed" test -x /usr/local/bin/nekos-appstore
+check "the clock is kept right from the internet" systemctl is-enabled --quiet systemd-timesyncd.service
+check "update can correct a wrong clock" test -x /usr/local/lib/nekos/clock-check
 check "no Flatpak apps are pre-installed besides the App Store" bash -c 'test -z "$(flatpak list --system --app --columns=application 2>/dev/null | grep -v "^io.github.kolunmi.Bazaar$")"'
 check ".deb files open with the apt installer" grep -q 'debian.binary-package=nekos-deb-install.desktop' /etc/xdg/nekos/mimeapps.list
 check "AppImage files open with the runner" grep -q 'vnd.appimage=nekos-appimage-run.desktop' /etc/xdg/nekos/mimeapps.list

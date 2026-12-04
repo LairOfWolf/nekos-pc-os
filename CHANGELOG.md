@@ -6,6 +6,28 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.4 - the clock keeps itself right (revision `alpha-5`)
+
+Arrives as an update, and in a new installer image. Found on the first real
+PC: `update` failed there with "Not live until ..." errors.
+
+- **The clock is set from the internet by itself** (systemd-timesyncd), a
+  few seconds after the PC goes online. Until now nothing did this. A PC
+  whose built-in clock was wrong (a flat clock battery, a clock Windows
+  left on local time, a machine that sat unused) could not update: signed
+  update files looked "not valid yet", so `update` stopped with errors.
+- **`update` checks the clock first** and corrects it if it is more than two
+  minutes out, saying so when it does. If it still cannot refresh the
+  package lists, it now says what a wrong clock looks like and how to set it.
+- The copyright line (NekoDev) now shows in Nekos Settings and
+  `nekos-version`.
+
+On a PC that is already stuck on this, set the clock once by hand, then
+update:
+
+    sudo date -s "2026-12-04 17:00"      (the real date and time)
+    update
+
 ## 0.4.3 - App Store (revision `alpha-4`)
 
 Arrives as an update. This one takes longer than usual: it downloads the

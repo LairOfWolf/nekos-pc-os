@@ -1,0 +1,55 @@
+#!/bin/sh
+# Make sure the PC's clock is right before anything is downloaded.
+#
+# Why this matters: update files are signed with the time they were made. A PC
+# whose clock is behind refuses them as "not valid yet", and one that is far
+# off cannot make secure connections at all, so every update fails with
+# confusing errors. A PC's built-in clock can be wrong for ordinary reasons: a
+# flat clock battery, a clock that Windows left set to local time, or a
+# machine that sat unused.
+#
+# Normally the system keeps its own clock right from the internet
+# (systemd-timesyncd). This is the safety net for when that has not happened
+# yet: it asks a web server what time it is, over plain HTTP so a wrong clock
+# cannot get in the way, and corrects the clock if it is more than two
+# minutes out. It needs root to change the clock; without root it only looks.
+#
+#   clock-check           fix the clock if needed, saying so when it does
+#   clock-check --quiet   the same, without output
+#
+# Exit code 0 when the clock is right (or was fixed), 1 when it could not be
+# checked (no network).
+quiet=0
+[ "${1:-}" = --quiet ] && quiet=1
+say() { [ "$quiet" = 1 ] || echo "$*"; }
+
+# Already kept right by the system: nothing to do.
+if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ]; then
+    exit 0
+fi
+
+command -v curl >/dev/null 2>&1 || exit 1
+remote=""
+for url in http://deb.debian.org/debian/ http://ftp.debian.org/debian/ http://security.debian.org/; do
+    stamp=$(curl -sI --max-time 8 "$url" 2>/dev/null | sed -n 's/^[Dd]ate:[[:space:]]*//p' | tr -d '\r' | head -n 1)
+    [ -n "$stamp" ] || continue
+    remote=$(date -u -d "$stamp" +%s 2>/dev/null) || remote=""
+    [ -n "$remote" ] && break
+done
+[ -n "$remote" ] || exit 1
+
+now=$(date -u +%s)
+off=$((now - remote))
+[ "$off" -lt 0 ] && off=$((-off))
+[ "$off" -le 120 ] && exit 0
+
+if [ "$(id -u)" -ne 0 ]; then
+    say "This PC's clock is wrong (it says $(date '+%-d %b %Y, %H:%M'))."
+    exit 1
+fi
+was=$(date '+%-d %b %Y, %H:%M')
+date -u -s "@$remote" >/dev/null 2>&1 || exit 1
+# Keep it across a restart too, where the PC has a working clock chip.
+hwclock --systohc --utc >/dev/null 2>&1 || true
+say "This PC's clock was wrong ($was). It is now set from the internet: $(date '+%-d %b %Y, %H:%M')."
+exit 0

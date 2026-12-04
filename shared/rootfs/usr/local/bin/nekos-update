@@ -123,6 +123,11 @@ if [ "$mode" = set-token ]; then
     exit 0
 fi
 
+# Downloads need a right clock (see /usr/local/lib/nekos/clock-check).
+if [ "$mode" != bundle ] && [ -x /usr/local/lib/nekos/clock-check ]; then
+    /usr/local/lib/nekos/clock-check || true
+fi
+
 work=$(mktemp -d /tmp/nekos-update.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 bundle="$work/bundle.tar.gz"
