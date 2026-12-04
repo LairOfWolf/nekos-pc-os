@@ -21,19 +21,28 @@ if [ ! -e "$conf/bookmarks-set" ]; then
     : > "$conf/bookmarks-set"
 fi
 
-# Wallpaper: the property name depends on the monitor's name, which differs
-# from one PC and screen to the next, so set it for whatever is connected.
-if [ ! -e "$conf/wallpaper-set" ] && command -v xfconf-query >/dev/null 2>&1; then
+# Wallpaper: the setting is kept per monitor, under the monitor's name. That
+# name differs from one PC and screen to the next, and it changes when the
+# graphics driver changes (installing the NVIDIA driver renames it) or another
+# screen is plugged in. So at every sign-in, give the Nekos wallpaper to each
+# connected monitor that has none yet. A monitor that already has a picture,
+# including one you chose yourself, is left alone.
+if command -v xfconf-query >/dev/null 2>&1; then
     wall=/usr/share/backgrounds/nekos/nekos-wallpaper.png
     if [ -r "$wall" ]; then
         monitors=$(xrandr --listmonitors 2>/dev/null | awk 'NR > 1 { print $NF }')
         for mon in $monitors; do
             base="/backdrop/screen0/monitor$mon/workspace0"
-            xfconf-query -c xfce4-desktop -n -t string -p "$base/last-image" -s "$wall"
-            xfconf-query -c xfce4-desktop -n -t int -p "$base/image-style" -s 5
-            xfconf-query -c xfce4-desktop -n -t int -p "$base/color-style" -s 0
+            current=$(xfconf-query -c xfce4-desktop -p "$base/last-image" 2>/dev/null)
+            case $current in
+                ""|/usr/share/images/desktop-base/*)
+                    # Nothing set, or only the stock Debian picture.
+                    xfconf-query -c xfce4-desktop -n -t string -p "$base/last-image" -s "$wall"
+                    xfconf-query -c xfce4-desktop -n -t int -p "$base/image-style" -s 5
+                    xfconf-query -c xfce4-desktop -n -t int -p "$base/color-style" -s 0
+                    ;;
+            esac
         done
-        [ -n "$monitors" ] && : > "$conf/wallpaper-set"
     fi
 fi
 
@@ -88,6 +97,14 @@ if [ ! -e "$conf/menu-set" ] && command -v xfconf-query >/dev/null 2>&1; then
         (sleep 4; xfce4-panel -r >/dev/null 2>&1) &
     fi
     : > "$conf/menu-set"
+fi
+
+# Desktop icons: accounts from before 0.4.5 show an icon for every internal
+# partition too (Windows on a dual-boot PC, for example). Turn that off once;
+# it can be turned back on in Desktop Settings > Icons.
+if [ ! -e "$conf/fixed-drives-set" ] && command -v xfconf-query >/dev/null 2>&1; then
+    xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-device-fixed -n -t bool -s false
+    : > "$conf/fixed-drives-set"
 fi
 
 exit 0

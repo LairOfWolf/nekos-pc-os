@@ -6,6 +6,28 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.5 - dual-boot drives and the GPU (revision `alpha-6`)
+
+Arrives as an update. Sign out and back in afterwards.
+
+- **Internal drives no longer get a desktop icon.** On a PC that shares its
+  disk with Windows (dual boot), the Windows partition used to appear on the
+  desktop. Now only drives you plug in do. The Windows partition is still
+  in the file manager's side pane if you want its files, and Desktop
+  Settings > Icons can bring the icons back.
+- **The wallpaper survives a graphics driver change.** Installing the NVIDIA
+  driver renames the monitor as the system sees it, and the Nekos wallpaper
+  was only ever applied once, to the old name, so the desktop fell back to
+  Debian's stock picture. Now every sign-in gives the Nekos wallpaper to any
+  connected monitor that has none (a new driver, a different or second
+  screen). A wallpaper you picked yourself is never replaced.
+- **Task Manager shows the graphics card.** A new GPU card on the
+  Performance page names the card (found on the hardware itself, so it shows
+  even with no driver installed) and the driver in use. With NVIDIA's own
+  driver or an AMD card it also graphs usage and shows graphics memory and
+  temperature; with the basic open NVIDIA driver, Intel graphics or a
+  virtual machine it says that the driver does not report those.
+
 ## 0.4.4 - the clock keeps itself right (revision `alpha-5`)
 
 Arrives as an update, and in a new installer image. Found on the first real
