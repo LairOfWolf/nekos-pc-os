@@ -54,6 +54,8 @@ on that page, under Assets, take the file ending in `-pc-amd64.iso`
   also after a restart.
 - An **app menu** that shows the Nekos apps and what you installed; the
   Linux programs underneath can be shown with one switch in Nekos Settings.
+- Your own **nickname and profile picture**, in the app menu and on the
+  sign-in screen (Nekos Settings > Account).
 - **Windows+Shift+S** copies a picture of part of the screen, ready to
   paste.
 - **App Store** (Bazaar) to find and install apps with a few clicks, from
@@ -72,9 +74,15 @@ Games that support Linux run, and so do many Windows games through Steam
   graphics card, so games run badly or not at all.
 - Intel and AMD graphics work as shipped.
 - NVIDIA cards start on the basic open driver, which is too slow for most
-  games. Install NVIDIA's own driver from **Nekos Settings > Graphics**
-  (or `sudo nekos-nvidia install`). It walks through the one-time Secure
-  Boot approval, and the desktop keeps working if that step is missed.
+  games. At the first sign-in Nekos OS says which card the PC has, and
+  **Nekos Settings > Graphics** installs NVIDIA's own driver with one
+  button (or `sudo nekos-nvidia install`). It walks through the one-time
+  Secure Boot approval, and the desktop keeps working if that step is
+  missed. NVIDIA Settings, NVIDIA's control panel, comes with it.
+- NVIDIA's driver covers the GeForce GTX 750 Ti, the GTX 900 series and
+  newer, up to the RTX 40 series. Older NVIDIA cards need legacy drivers
+  that Debian 13 no longer provides, so they stay on the built-in open
+  driver; the RTX 50 series waits for a newer driver.
 - Some online games with anti-cheat refuse to run on Linux at all.
 
 ## The Raspberry Pi version

@@ -82,7 +82,8 @@ check "ChatGPT and Claude get their own taskbar button" bash -c 'test -x /usr/lo
 check "Claude autostart is off by default" bash -c '! ls /etc/xdg/autostart/ /etc/skel/.config/autostart/ 2>/dev/null | grep -qi claude'
 check "Neko PC is installed" test -x /usr/local/bin/nekos-pc
 for program in /usr/local/bin/nekos-pc /usr/local/bin/nekos-desktop /usr/local/bin/nekos-terminal \
-               /usr/local/bin/nekos-menu /usr/local/bin/nekos-settings /usr/local/lib/nekos/nekos_files.py; do
+               /usr/local/bin/nekos-menu /usr/local/bin/nekos-settings /usr/local/lib/nekos/nekos_files.py \
+               /usr/local/lib/nekos/nekos_ui.py /usr/local/lib/nekos/nekos_gpu.py /usr/local/lib/nekos/gpu-offer; do
     check "${program##*/} has no mistakes in it" python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$program"
 done
 check "the parts the Nekos programs are built on are installed" python3 -c '
@@ -117,6 +118,20 @@ check "the clock is kept right from the internet" systemctl is-enabled --quiet s
 check "update can correct a wrong clock" test -x /usr/local/lib/nekos/clock-check
 check "new windows open in the middle" grep -q 'placement_ratio.*"100"' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
 check "NVIDIA driver tool is installed" test -x /usr/local/bin/nekos-nvidia
+check "the graphics tool reports which driver suits the card" bash -c 'nekos-nvidia status --machine | grep -q "^SUPPORT="'
+check "a GTX 1060 is known to work with the NVIDIA driver" bash -c 'NEKOS_NVIDIA_PRETEND_CARD=1 NEKOS_NVIDIA_PRETEND_NAME="NVIDIA GeForce GTX 1060 6GB" nekos-nvidia status --machine | grep -qx "SUPPORT=current"'
+check "a GT 710 is known to need an older driver" bash -c 'NEKOS_NVIDIA_PRETEND_CARD=1 NEKOS_NVIDIA_PRETEND_NAME="NVIDIA GeForce GT 710" nekos-nvidia status --machine | grep -qx "SUPPORT=older"'
+check "an RTX 5070 is known to be newer than the driver" bash -c 'NEKOS_NVIDIA_PRETEND_CARD=1 NEKOS_NVIDIA_PRETEND_NAME="NVIDIA GeForce RTX 5070" nekos-nvidia status --machine | grep -qx "SUPPORT=newer"'
+check "the graphics card note for the first sign-in is installed" bash -c 'test -x /usr/local/lib/nekos/gpu-offer && grep -q gpu-offer /usr/local/bin/nekos-session-init'
+check "Nekos Settings finds the graphics cards" python3 -c '
+import sys
+sys.path.insert(0, "/usr/local/lib/nekos")
+import nekos_gpu as gpu
+facts, found = gpu.nvidia_facts(), gpu.cards()
+assert "STATE" in facts and gpu.detected_kind(facts, found) and gpu.main_name(facts, found)'
+check "Nekos Settings has the Account page" grep -q "def page_account" /usr/local/bin/nekos-settings
+check "the account service (nickname and picture) is installed" bash -c 'test -s /usr/share/dbus-1/system-services/org.freedesktop.Accounts.service'
+check "your own nickname and picture need no password" bash -c 'pkaction --verbose --action-id org.freedesktop.accounts.change-own-user-data | grep -q "implicit active: *yes"'
 check "graphics safety net runs at start-up" systemctl is-enabled --quiet nekos-gpu-fallback.service
 check "text-screen help is installed" test -x /usr/local/bin/nekos-rescue
 check "the text sign-in screen points to the help" grep -q nekos-rescue /etc/issue

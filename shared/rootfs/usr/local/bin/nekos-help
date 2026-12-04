@@ -19,7 +19,7 @@ Apps (standard Debian tools)
 
 Nekos OS tools
   nekos-version                 show version, base system and kernel
-  nekos-settings                Nekos Settings: sign-in, ChatGPT, Claude, terminal options
+  nekos-settings                Nekos Settings: updates, desktop, nickname and picture, graphics
   nekos-pc                      Neko PC: this PC's drives, how full they are, your folders
   nekos-taskmanager             Task Manager: running apps, CPU and memory, startup apps
   nekos-header on|off           show or hide the terminal welcome header

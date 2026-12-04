@@ -3,11 +3,13 @@
 specific to Nekos OS, in the Nekos look. The stock Xfce settings stay
 available from the "More settings" page.
 
-    nekos-settings [overview|updates|desktop|signin|graphics|more]
+    nekos-settings [overview|updates|desktop|account|signin|graphics|more]
 """
 import getpass
 import os
 import platform
+import pwd
+import shutil
 import subprocess
 import sys
 import time
@@ -20,6 +22,8 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
+import nekos_files as nf  # noqa: E402
+import nekos_gpu as gpu  # noqa: E402
 import nekos_ui as ui  # noqa: E402
 from nekos_ui import label  # noqa: E402
 
@@ -35,10 +39,16 @@ LINUX_APPS_FLAG = os.path.join(GLib.get_user_config_dir(), "nekos", "menu-linux-
 NEKOS_WALLPAPER = "/usr/share/backgrounds/nekos/nekos-wallpaper.png"
 WALLPAPER_FOLDER = "/usr/share/backgrounds/nekos"
 PICTURE_ENDINGS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+# Your profile picture: the app menu reads ~/.face, the sign-in screen is told
+# through the system's account service. A new account starts with the fox.
+FACE = os.path.join(GLib.get_home_dir(), ".face")
+NEKOS_FACE = "/etc/skel/.face"
+FACE_SIZE = 256
 
 PAGES = (("overview", "Overview", "computer"),
          ("updates", "Updates", "view-refresh"),
          ("desktop", "Desktop", "preferences-desktop"),
+         ("account", "Account", "avatar-default"),
          ("signin", "Sign-in", "system-users"),
          ("graphics", "Graphics", "video-display"),
          ("more", "More settings", "preferences-system"))
@@ -64,8 +74,32 @@ def out(cmd):
         return ""
 
 
-def find_pictures():
-    """Pictures to offer as wallpaper: the Nekos ones, then yours (Pictures, Downloads)."""
+def account_call(method, value):
+    """Change your own name or picture through the system's account service
+    (no password needed for your own account). Returns None, or what went wrong."""
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        path = bus.call_sync("org.freedesktop.Accounts", "/org/freedesktop/Accounts",
+                             "org.freedesktop.Accounts", "FindUserById",
+                             GLib.Variant("(x)", (os.getuid(),)), GLib.VariantType("(o)"),
+                             Gio.DBusCallFlags.NONE, 8000, None).unpack()[0]
+        bus.call_sync("org.freedesktop.Accounts", path, "org.freedesktop.Accounts.User", method,
+                      GLib.Variant("(s)", (value,)), None,
+                      Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, 60000, None)
+    except GLib.Error as error:
+        return Gio.DBusError.strip_remote_error(error) or error.message or "The account service did not answer."
+    return None
+
+
+def real_name():
+    try:
+        return pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0].strip()
+    except (KeyError, IndexError):
+        return ""
+
+
+def find_pictures(nekos=True):
+    """Pictures to choose from: the Nekos wallpapers (if wanted), then yours (Pictures, Downloads)."""
     found = []
 
     def look(folder, depth):
@@ -83,7 +117,8 @@ def find_pictures():
             elif name.lower().endswith(PICTURE_ENDINGS) and path not in found and len(found) < 240:
                 found.append(path)
 
-    look(WALLPAPER_FOLDER, 0)
+    if nekos:
+        look(WALLPAPER_FOLDER, 0)
     for kind, depth in ((GLib.UserDirectory.DIRECTORY_PICTURES, 2), (GLib.UserDirectory.DIRECTORY_DOWNLOAD, 0)):
         folder = GLib.get_user_special_dir(kind)
         if folder and folder != GLib.get_home_dir():
@@ -91,12 +126,15 @@ def find_pictures():
     return found
 
 
-class WallpaperPicker(Gtk.Window):
-    """Pick a wallpaper from small previews; a click uses the picture."""
+class PicturePicker(Gtk.Window):
+    """Pick a picture from small previews; a click uses it. With face=True the
+    previews are square, the way a profile picture is cut."""
 
-    def __init__(self, parent, chosen):
-        super().__init__(title="Choose a wallpaper", transient_for=parent, modal=True)
+    def __init__(self, parent, chosen, face=False):
+        title = "Choose a profile picture" if face else "Choose a wallpaper"
+        super().__init__(title=title, transient_for=parent, modal=True)
         self.chosen = chosen
+        self.face = face
         self.set_default_size(720, 520)
         self.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
         self.get_style_context().add_class("nk")
@@ -104,14 +142,16 @@ class WallpaperPicker(Gtk.Window):
         self.add(outer)
         head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         head.set_border_width(18)
-        head.pack_start(label("Choose a wallpaper", "nk-title"), False, False, 0)
-        head.pack_start(label("Click a picture to use it. Yours are taken from Pictures and Downloads.",
-                              "nk-dim", "nk-small"), False, False, 0)
+        head.pack_start(label(title, "nk-title"), False, False, 0)
+        hint = "Click a picture to use it. Yours are taken from Pictures and Downloads."
+        if face:
+            hint += " The middle of the picture is used."
+        head.pack_start(label(hint, "nk-dim", "nk-small"), False, False, 0)
         outer.pack_start(head, False, False, 0)
 
         self.grid = Gtk.FlowBox()
         self.grid.set_selection_mode(Gtk.SelectionMode.NONE)
-        self.grid.set_max_children_per_line(6)
+        self.grid.set_max_children_per_line(8 if face else 6)
         self.grid.set_min_children_per_line(2)
         self.grid.set_row_spacing(10)
         self.grid.set_column_spacing(10)
@@ -135,7 +175,7 @@ class WallpaperPicker(Gtk.Window):
         outer.show_all()
 
         # The previews are made one at a time, so the window opens at once.
-        self.todo = iter(find_pictures())
+        self.todo = iter(([NEKOS_FACE] if face else []) + find_pictures(nekos=not face))
         GLib.idle_add(self.add_next)
 
     def add_next(self):
@@ -143,16 +183,19 @@ class WallpaperPicker(Gtk.Window):
         if path is None or not self.get_visible():
             return False
         try:
-            small = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 200, 112, True)
-        except GLib.Error:
+            if self.face:
+                small = ui.square_pixbuf(path, 112)
+            else:
+                small = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 200, 112, True)
+        except (GLib.Error, TypeError):
             return True
         button = Gtk.Button()
         button.get_style_context().add_class("nk-tile")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         picture = Gtk.Image.new_from_pixbuf(small)
-        picture.set_size_request(200, 112)
+        picture.set_size_request(112 if self.face else 200, 112)
         box.pack_start(picture, False, False, 0)
-        name = {NEKOS_WALLPAPER: "Nekos wallpaper",
+        name = {NEKOS_WALLPAPER: "Nekos wallpaper", NEKOS_FACE: "Nekos fox",
                 WALLPAPER_FOLDER + "/nekos-fox.png": "Nekos fox"}.get(path, os.path.basename(path))
         box.pack_start(label(name, "nk-small", xalign=0.5, ellipsize=True), False, False, 0)
         button.add(box)
@@ -198,56 +241,6 @@ def read_kv(path):
     return data
 
 
-def read_kv_text(text):
-    data = {}
-    for line in text.splitlines():
-        if "=" in line:
-            key, value = line.split("=", 1)
-            data[key] = value
-    return data
-
-
-def graphics_card():
-    """(name, driver) of the PC's graphics card, read from the PCI bus."""
-    base = "/sys/bus/pci/devices"
-    found = []
-    try:
-        for slot in sorted(os.listdir(base)):
-            path = "%s/%s" % (base, slot)
-            try:
-                with open(path + "/class", encoding="utf-8") as fh:
-                    if not fh.read().startswith("0x03"):
-                        continue
-                with open(path + "/boot_vga", encoding="utf-8") as fh:
-                    primary = fh.read().strip() == "1"
-            except OSError:
-                primary = False
-            found.append((not primary, slot, path))
-    except OSError:
-        pass
-    if not found:
-        return "No graphics card found", "none"
-    _order, slot, path = sorted(found)[0]
-    try:
-        driver = os.path.basename(os.readlink(path + "/driver"))
-    except OSError:
-        driver = "none"
-    fields = []
-    line = out(["lspci", "-mm", "-s", slot])
-    inside = line.split('"')
-    fields = inside[1::2]
-    vendor = fields[1] if len(fields) > 2 else ""
-    device = fields[2] if len(fields) > 2 else "Graphics card"
-    if "[" in device and "]" in device:
-        device = device[device.index("[") + 1:device.rindex("]")]
-    for needle, short in (("nvidia", "NVIDIA"), ("advanced micro", "AMD"), ("intel", "Intel"),
-                          ("vmware", "VMware"), ("innotek", "VirtualBox"), ("red hat", "Virtio")):
-        if needle in vendor.lower():
-            vendor = short
-            break
-    return ("%s %s" % (vendor, device)).strip(), driver
-
-
 def memory_text():
     """Fitted memory, rounded the way it is sold: 7.8 GB usable is an 8 GB PC."""
     try:
@@ -280,6 +273,7 @@ class Settings(Gtk.Window):
         self.set_default_size(880, 580)
         self.get_style_context().add_class("nk")
         ui.apply_css()
+        nf.apply_css()      # the look of menus and dialogs
         self.busy = False
         self.release = read_kv("/etc/nekos-release")
         self.update_conf = read_kv("/etc/nekos/update.conf")
@@ -305,7 +299,7 @@ class Settings(Gtk.Window):
         self.stack.set_transition_duration(120)
         self.nav = {}
         builders = {"overview": self.page_overview, "updates": self.page_updates,
-                    "desktop": self.page_desktop, "signin": self.page_signin,
+                    "desktop": self.page_desktop, "account": self.page_account, "signin": self.page_signin,
                     "graphics": self.page_graphics, "more": self.page_more}
         for key, title, icon_name in PAGES:
             button = Gtk.ToggleButton()
@@ -667,8 +661,8 @@ class Settings(Gtk.Window):
         text.pack_start(self.wallpaper_note, False, False, 0)
         row.pack_start(text, True, True, 0)
         for title, style, handler in (("Nekos wallpaper", "nk-btn", self.on_wallpaper_default),
-                                      ("Choose a picture...", "nk-primary", self.on_wallpaper_choose)):
-            button = ui.button(title, style, handler=handler)
+                                      ("Choose a picture...", "nk-btn nk-primary", self.on_wallpaper_choose)):
+            button = ui.button(title, *style.split(), handler=handler)
             button.set_valign(Gtk.Align.CENTER)
             row.pack_end(button, False, False, 0)
         wall.pack_start(row, False, False, 0)
@@ -721,7 +715,7 @@ class Settings(Gtk.Window):
         self.set_wallpaper("--default")
 
     def on_wallpaper_choose(self, _button):
-        WallpaperPicker(self, self.set_wallpaper).show()
+        PicturePicker(self, self.set_wallpaper).show()
 
     def on_chatgpt(self, _switch, state):
         subprocess.run(["nekos-chatgpt-autostart", "on" if state else "off"], stdout=subprocess.DEVNULL)
@@ -747,6 +741,122 @@ class Settings(Gtk.Window):
         dialog.destroy()
         if response == Gtk.ResponseType.OK:
             subprocess.Popen(["nekos-desktop-reset", "--yes"])
+
+    # --- Account ---------------------------------------------------------------
+    def page_account(self):
+        box = self.page("Account", "Your name and picture on this PC.")
+        card = self.card(box)
+        row = Gtk.Box(spacing=18)
+        self.face_holder = Gtk.Box()
+        self.face_holder.set_valign(Gtk.Align.CENTER)
+        row.pack_start(self.face_holder, False, False, 0)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, valign=Gtk.Align.CENTER)
+        self.account_name = label("", "nk-big", ellipsize=True)
+        text.pack_start(self.account_name, False, False, 0)
+        text.pack_start(label("Sign-in name: %s" % getpass.getuser(), "nk-dim"), False, False, 0)
+        row.pack_start(text, True, True, 0)
+        card.pack_start(row, False, False, 0)
+
+        picture = self.card(box)
+        row = Gtk.Box(spacing=10)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        text.pack_start(label("Profile picture", "nk-head"), False, False, 0)
+        text.pack_start(label("Shown in the app menu and on the sign-in screen.", "nk-dim", "nk-small",
+                              wrap=True), False, False, 0)
+        row.pack_start(text, True, True, 0)
+        for title, style, handler in (("Nekos fox", "nk-btn", lambda _b: self.set_face(NEKOS_FACE)),
+                                      ("Choose a picture...", "nk-btn nk-primary", self.on_face_choose)):
+            button = ui.button(title, *style.split(), handler=handler)
+            button.set_valign(Gtk.Align.CENTER)
+            row.pack_end(button, False, False, 0)
+        picture.pack_start(row, False, False, 0)
+
+        name = self.card(box)
+        name.pack_start(label("Nickname", "nk-head"), False, False, 0)
+        hint = label("The name shown in the app menu and on the sign-in screen. Your sign-in name (%s), "
+                     "your password and your files stay the same." % getpass.getuser(),
+                     "nk-dim", "nk-small", wrap=True)
+        hint.set_margin_bottom(10)
+        name.pack_start(hint, False, False, 0)
+        row = Gtk.Box(spacing=10)
+        self.name_entry = Gtk.Entry()
+        self.name_entry.set_max_length(40)
+        self.name_entry.set_placeholder_text("Your nickname")
+        self.name_entry.connect("activate", self.on_name_save)
+        self.name_entry.connect("changed", lambda _e: self.account_note.set_text(""))
+        row.pack_start(self.name_entry, True, True, 0)
+        row.pack_start(ui.button("Save", "nk-btn", "nk-primary", handler=self.on_name_save), False, False, 0)
+        name.pack_start(row, False, False, 0)
+        self.account_note = label("", "nk-small", wrap=True)
+        self.account_note.set_margin_top(8)
+        name.pack_start(self.account_note, False, False, 0)
+        self.show_account()
+        return box
+
+    def show_account(self):
+        """Put the name and picture as they are now on the page."""
+        shown = real_name() or getpass.getuser()
+        self.account_name.set_text(shown)
+        self.name_entry.set_text(real_name())
+        for old in self.face_holder.get_children():
+            self.face_holder.remove(old)
+        self.face_holder.add(ui.avatar(FACE if os.path.isfile(FACE) else NEKOS_FACE, 84))
+        self.face_holder.show_all()
+
+    def account_say(self, text, good=True):
+        ctx = self.account_note.get_style_context()
+        ctx.remove_class("nk-bad" if good else "nk-good")
+        ctx.add_class("nk-good" if good else "nk-bad")
+        self.account_note.set_text(text)
+
+    def on_name_save(self, _widget):
+        # A name is one line; ":" and "," have a meaning of their own in the
+        # system's list of accounts, so they are left out.
+        wanted = " ".join(self.name_entry.get_text().replace(":", " ").replace(",", " ").split())
+        if not wanted:
+            self.account_say("Type a nickname first.", good=False)
+            return
+        if wanted == real_name():
+            self.show_account()
+            self.account_say("That is your nickname already.")
+            return
+        problem = account_call("SetRealName", wanted)
+        self.show_account()
+        if problem:
+            self.account_say("The nickname could not be changed: %s" % problem, good=False)
+        else:
+            self.account_say("Saved. You are now %s in the app menu and on the sign-in screen." % wanted)
+
+    def on_face_choose(self, _button):
+        PicturePicker(self, self.set_face, face=True).show()
+
+    def set_face(self, path):
+        """Use that picture: cut square, 256 pixels, kept as ~/.face."""
+        new = FACE + ".new"
+        try:
+            if path == NEKOS_FACE:
+                shutil.copyfile(NEKOS_FACE, new)
+            else:
+                ui.square_pixbuf(path, FACE_SIZE).savev(new, "png", [], [])
+            os.chmod(new, 0o644)
+            os.replace(new, FACE)
+        except (GLib.Error, OSError, TypeError) as error:
+            try:
+                os.remove(new)
+            except OSError:
+                pass
+            self.account_say("That picture could not be used: %s" % (getattr(error, "message", None) or error),
+                             good=False)
+            return
+        # The sign-in screen cannot look into your home folder; the account
+        # service keeps a copy of the picture for it.
+        problem = account_call("SetIconFile", FACE)
+        self.show_account()
+        if problem:
+            self.account_say("The picture is in the app menu, but the sign-in screen could not be told: %s"
+                             % problem, good=False)
+        else:
+            self.account_say("Saved. This is your picture in the app menu and on the sign-in screen.")
 
     # --- Sign-in -------------------------------------------------------------
     def page_signin(self):
@@ -775,25 +885,100 @@ class Settings(Gtk.Window):
 
     # --- Graphics -------------------------------------------------------------
     def page_graphics(self):
-        box = self.page("Graphics", "The graphics card in this PC and the driver it is using.")
-        facts = read_kv_text(out(["nekos-nvidia", "status", "--machine"]))
-        state = facts.get("STATE", "no-card")
-        card = self.card(box)
-        row = Gtk.Box(spacing=16)
-        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-        name, driver = graphics_card()
-        text.pack_start(label(name, "nk-head"), False, False, 0)
-        text.pack_start(label("Driver in use: %s" % driver, "nk-dim", "nk-small"), False, False, 0)
-        row.pack_start(ui.icon("video-display", 40), False, False, 0)
-        row.pack_start(text, True, True, 0)
-        card.pack_start(row, False, False, 0)
+        box = self.page("Graphics", "The graphics card in this PC and the driver for it.")
+        self.gfx = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        box.pack_start(self.gfx, False, False, 0)
+        self.fill_graphics()
+        return box
 
-        messages = {
-            "no-card": ("This card works with the drivers Nekos OS already includes. There is nothing to install.",
-                        None, None),
-            "basic": ("The basic open driver is in use. It is fine for the desktop, but slow for games. "
-                      "NVIDIA's own driver gives full speed.",
-                      "Install the NVIDIA driver...", "install"),
+    def fill_graphics(self):
+        """(Re)build the page from what is in the PC now and what was chosen."""
+        for old in self.gfx.get_children():
+            self.gfx.remove(old)
+        box = self.gfx
+        facts = gpu.nvidia_facts()
+        found = gpu.cards()
+        state = facts.get("STATE", "no-card")
+        detected = gpu.detected_kind(facts, found)
+        choice = gpu.read_choice()
+        kind = detected if choice == "auto" else choice
+        name = gpu.main_name(facts, found)
+
+        # What is in the PC.
+        card = self.card(box)
+        card.pack_start(label("IN THIS PC", "nk-section"), False, False, 0)
+        for index, (card_name, driver, _vendor) in enumerate(found or [("No graphics card found", "none", "")]):
+            if state != "no-card" and card_name.startswith("NVIDIA") and facts.get("NAME"):
+                card_name = facts["NAME"]
+            row = Gtk.Box(spacing=16)
+            row.set_margin_top(10 if index == 0 else 12)
+            row.pack_start(ui.icon("video-display", 36), False, False, 0)
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, valign=Gtk.Align.CENTER)
+            text.pack_start(label(card_name, "nk-head", selectable=True), False, False, 0)
+            text.pack_start(label("Driver in use: %s" % driver, "nk-dim", "nk-small"), False, False, 0)
+            row.pack_start(text, True, True, 0)
+            card.pack_start(row, False, False, 0)
+
+        # Which card it is: found automatically, or picked by the owner.
+        pick = self.card(box)
+        pick.pack_start(label("My graphics card is", "nk-head"), False, False, 0)
+        hint = label("Nekos OS sets up the right driver for it. Pick your card here if it was not recognised.",
+                     "nk-dim", "nk-small", wrap=True)
+        hint.set_margin_bottom(10)
+        pick.pack_start(hint, False, False, 0)
+        titles = dict(gpu.CHOICES)
+        shown = "Detected automatically: %s" % name if choice == "auto" else titles[choice]
+        self.gfx_pick, _label = ui.dropdown(shown, self.on_graphics_pick)
+        pick.pack_start(self.gfx_pick, False, False, 0)
+
+        message, action, command = self.graphics_advice(kind, state, detected, name)
+        note = self.card(box)
+        note.pack_start(label(message, wrap=True), False, False, 0)
+        if choice != "auto" and detected not in (kind, "nvidia-unknown", "other") and state in ("no-card", "basic"):
+            other = label("Nekos OS found %s in this PC. A driver is only installed for the card that is "
+                          "really there; choose \"Detected automatically\" to go by that." % name,
+                          "nk-dim", "nk-small", wrap=True)
+            other.set_margin_top(8)
+            note.pack_start(other, False, False, 0)
+        buttons = Gtk.Box(spacing=10)
+        if action:
+            buttons.pack_start(ui.button(action, "nk-btn", "nk-primary",
+                                         handler=lambda _b, c=command: self.run_nvidia(c)), False, False, 0)
+        if state not in ("no-card", "basic"):
+            buttons.pack_start(ui.button("Remove the NVIDIA driver...", "nk-btn",
+                                         handler=lambda _b: self.run_nvidia("remove")), False, False, 0)
+        if buttons.get_children():
+            box.pack_start(buttons, False, False, 0)
+        if facts.get("SECUREBOOT") == "on" and action and command in ("install", "approve"):
+            box.pack_start(label("Secure Boot is on, so the driver has to be approved once at the next start. "
+                                 "If that step is missed, the desktop still starts on the basic driver.",
+                                 "nk-dim", "nk-small", wrap=True), False, False, 0)
+
+        # NVIDIA's control panel, once NVIDIA's driver is on the PC.
+        if state not in ("no-card", "basic"):
+            panel = self.card(box)
+            row = Gtk.Box(spacing=16)
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            text.pack_start(label("NVIDIA Settings", "nk-head"), False, False, 0)
+            text.pack_start(label("NVIDIA's control panel for Linux: screens, picture quality, the card's "
+                                  "temperature and fan. (The NVIDIA App itself is made for Windows only.)",
+                                  "nk-dim", "nk-small", wrap=True), False, False, 0)
+            row.pack_start(text, True, True, 0)
+            if facts.get("PANEL") == "yes":
+                button = ui.button("Open", "nk-btn", handler=lambda _b: nf.spawn(["nvidia-settings"]))
+                if state != "working":
+                    button.set_sensitive(False)
+                    button.set_tooltip_text("It opens once NVIDIA's driver is in use")
+            else:
+                button = ui.button("Add NVIDIA Settings...", "nk-btn", handler=lambda _b: self.run_nvidia("panel"))
+            button.set_valign(Gtk.Align.CENTER)
+            row.pack_end(button, False, False, 0)
+            panel.pack_start(row, False, False, 0)
+        box.show_all()
+
+    def graphics_advice(self, kind, state, detected, name):
+        """(what to tell the owner, text of the main button or None, nekos-nvidia command)"""
+        installed = {
             "needs-approval": ("NVIDIA's driver is installed, but Secure Boot has not approved it yet, so the "
                                "basic driver is used meanwhile. Approving takes one restart and a few key presses "
                                "on a blue screen; the steps are shown first.",
@@ -804,31 +989,82 @@ class Settings(Gtk.Window):
             "needs-restart": ("NVIDIA's driver is installed and ready. Restart the PC to start using it.", None, None),
             "working": ("NVIDIA's own driver is installed and working.", None, None),
         }
-        message, action, command = messages.get(state, messages["no-card"])
-        note = self.card(box)
-        note.pack_start(label(message, wrap=True), False, False, 0)
-        buttons = Gtk.Box(spacing=10)
-        if action:
-            buttons.pack_start(ui.button(action, "nk-btn", "nk-primary",
-                                         handler=lambda _b, c=command: self.run_nvidia(c)), False, False, 0)
-        if state not in ("no-card", "basic"):
-            buttons.pack_start(ui.button("Remove the NVIDIA driver...", "nk-btn",
-                                         handler=lambda _b: self.run_nvidia("remove")), False, False, 0)
-        if buttons.get_children():
-            box.pack_start(buttons, False, False, 0)
-        if facts.get("SECUREBOOT") == "on" and state in ("basic", "needs-approval"):
-            box.pack_start(label("Secure Boot is on, so the driver has to be approved once at the next start. "
-                                 "If that step is missed, the desktop still starts on the basic driver.",
-                                 "nk-dim", "nk-small", wrap=True), False, False, 0)
-        return box
+        if state in installed:
+            return installed[state]
+        has_nvidia = state == "basic"
+        if kind.startswith("nvidia") and not has_nvidia:
+            return ("No NVIDIA card was found in this PC, so there is no NVIDIA driver to install. "
+                    "If you have only just fitted one, restart the PC and look here again.", None, None)
+        if kind == "nvidia-current":
+            return ("The basic open driver is in use. It is fine for the desktop, but slow for games. "
+                    "NVIDIA's own driver gives full speed, and Nekos OS installs it for you: the card is "
+                    "checked first, then it takes a few minutes and one restart.",
+                    "Install the NVIDIA driver...", "install")
+        if kind == "nvidia-unknown":
+            return ("Nekos OS could not tell the exact model of this NVIDIA card from its name. Pick it in "
+                    "the list above, or just go ahead: the card is checked first, and nothing is installed "
+                    "if NVIDIA's driver does not support it.",
+                    "Install the NVIDIA driver...", "install")
+        if kind == "nvidia-older":
+            return ("This card needs one of NVIDIA's older (legacy) drivers. Debian 13, which Nekos OS is "
+                    "built on, no longer provides those, so there is no legacy driver to install. Nekos OS "
+                    "uses the open driver that is built in: the desktop, video and lighter games work, and "
+                    "there is nothing for you to do.", None, None)
+        if kind == "nvidia-newer":
+            return ("This card is newer than the NVIDIA driver Nekos OS can install today (version 550, "
+                    "which goes up to the RTX 40 series). The built-in driver is used meanwhile. A newer "
+                    "driver arrives through updates; the button checks whether it is there yet and "
+                    "installs nothing if it is not.",
+                    "Check for a driver...", "install")
+        if has_nvidia:
+            return ("An NVIDIA card was found in this PC (%s). Choose \"Detected automatically\" above to "
+                    "set it up." % name, None, None)
+        if kind == "amd":
+            return ("AMD Radeon cards use the open driver that is part of Nekos OS. It is already in use and "
+                    "gives full speed, games included. There is nothing to install; updates keep it current.",
+                    None, None)
+        if kind == "intel":
+            return ("Intel graphics use the open driver that is part of Nekos OS. It is already in use. "
+                    "There is nothing to install; updates keep it current.", None, None)
+        return ("This card works with the drivers Nekos OS already includes. There is nothing to install.",
+                None, None)
+
+    def on_graphics_pick(self, button):
+        facts, found = gpu.nvidia_facts(), gpu.cards()
+        current = gpu.read_choice()
+        menu = nf.Menu()
+        for key, title in gpu.CHOICES:
+            if key == "auto":
+                title = "Detected automatically: %s" % gpu.main_name(facts, found)
+            menu.radio(title, key == current, lambda k=key: self.choose_graphics(k))
+            if key == "auto":
+                menu.sep()
+        menu.popup(below=button)
+
+    def choose_graphics(self, key):
+        if key != gpu.read_choice():
+            gpu.write_choice(key)
+            # Not from inside the menu's own signal: the button it hangs on is rebuilt.
+            GLib.idle_add(lambda: self.fill_graphics() and False)
 
     def run_nvidia(self, command):
-        """The driver steps run in a terminal window, where their questions can be answered."""
+        """The driver steps run in a terminal window, where their questions can
+        be answered; the page is brought up to date when that window closes."""
         script = "sudo nekos-nvidia %s; printf '\\nPress Enter to close this window.'; read -r _" % command
         try:
-            subprocess.Popen(["nekos-terminal", "--title", "Graphics driver", "-x", "sh", "-c", script])
-        except OSError:
-            pass
+            proc = Gio.Subprocess.new(["nekos-terminal", "--title", "Graphics driver", "-x", "sh", "-c", script],
+                                      Gio.SubprocessFlags.NONE)
+        except GLib.Error:
+            return
+
+        def closed(process, result):
+            try:
+                process.wait_finish(result)
+            except GLib.Error:
+                pass
+            self.fill_graphics()
+
+        proc.wait_async(None, closed)
 
     # --- More settings -------------------------------------------------------
     def page_more(self):

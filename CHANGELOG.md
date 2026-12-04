@@ -6,6 +6,48 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.9 - Graphics card set-up, nickname and profile picture (revision `alpha-10`)
+
+Arrives as an update. Sign out and back in afterwards (a restart is fine too).
+
+- **Graphics card set-up.** Nekos Settings > Graphics lists the graphics
+  card (or cards) in the PC with the driver each one is using, and has a
+  drop-down, "My graphics card is". It starts on what Nekos OS detected;
+  pick your card yourself if it was not recognised. The page then says
+  what that card needs and offers one button for it:
+  - NVIDIA GeForce GTX 750 Ti, the GTX 900 series and everything newer up
+    to the RTX 40 series: **Install the NVIDIA driver**. The card is
+    checked first, then the driver is installed and, with Secure Boot on,
+    approved, as before.
+  - Older NVIDIA cards (700 series and before): these need one of NVIDIA's
+    legacy drivers, and Debian 13, which Nekos OS is built on, no longer
+    provides them. There is no legacy driver to install; the open driver
+    that is built in runs the desktop, video and lighter games. The page
+    says so instead of leaving you to find out.
+  - NVIDIA RTX 50 series: newer than the NVIDIA driver available today.
+    "Check for a driver" installs it once it has arrived, and nothing
+    before that.
+  - AMD Radeon and Intel: the driver is part of Nekos OS and already in
+    use. Nothing to install.
+- **NVIDIA Settings.** NVIDIA's control panel for Linux (screens, picture
+  quality, the card's temperature and fan) is installed with the driver
+  and listed in the app menu. On a PC that already has the driver, the
+  Graphics page has "Add NVIDIA Settings". The NVIDIA App itself is made
+  for Windows only; this is its Linux counterpart.
+- **A note at the first sign-in** says which graphics card the PC has and
+  whether anything needs doing, with a button that goes straight to the
+  Graphics page. It is shown once per account (and once after this update).
+- **Nickname and profile picture.** New page: Nekos Settings > Account.
+  Type a nickname and it becomes your name in the app menu and on the
+  sign-in screen; the sign-in name, password and files stay the same.
+  Choose a profile picture from your Pictures and Downloads (or any other
+  folder); the middle of the picture is used, shown round. "Nekos fox"
+  goes back to the fox. No password is asked for either. Clicking your
+  name in the app menu opens this page.
+- `sudo nekos-nvidia panel` adds NVIDIA Settings from the terminal;
+  `nekos-nvidia status` says when a card needs a driver that is no longer
+  provided.
+
 ## 0.4.8 - Neko PC as the file manager, new taskbar, Brave, own terminal (revision `alpha-9`)
 
 Arrives as an update. Sign out and back in afterwards (a restart is fine too).

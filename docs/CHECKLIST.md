@@ -144,6 +144,22 @@ See [UPDATES.md](UPDATES.md). No account or token is needed.
       shows their graphs, and **Temperature** where the PC reports one.
 - [ ] **Startup apps** lists what starts at sign-in, each with a switch.
 
+## 7e. Your name, your picture, your graphics card
+
+- [ ] **Nekos Settings > Account**: type a nickname and press Save. The app
+      menu shows it at the bottom left straight away; no password is asked.
+- [ ] **Choose a picture...**, click one: it appears round on the page and in
+      the app menu. **Nekos fox** puts the fox back.
+- [ ] Sign out: the sign-in screen shows the nickname and the picture. The
+      sign-in name and password are the ones from before.
+- [ ] **Nekos Settings > Graphics** lists the graphics card with the driver
+      in use. The drop-down "My graphics card is" starts on "Detected
+      automatically"; each other choice explains what that card needs.
+- [ ] On a PC with an NVIDIA card (GTX 750 Ti, GTX 900 series or newer): a
+      note at the first sign-in names the card; **Install the NVIDIA
+      driver...** installs it, and afterwards **NVIDIA Settings** opens from
+      the same page and from the app menu.
+
 ## 8. Do changes survive a restart?
 
 - [ ] Restart from the app menu (power button at the bottom) > Restart.

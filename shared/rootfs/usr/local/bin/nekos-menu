@@ -192,8 +192,14 @@ class Menu(Gtk.Window):
         # --- who is signed in, and the session buttons --------------------------
         bottom = Gtk.Box(spacing=10)
         bottom.set_border_width(10)
-        bottom.pack_start(self.avatar(), False, False, 0)
-        bottom.pack_start(label(self.full_name(), "nk-head", ellipsize=True), True, True, 0)
+        # Your picture and name; a click opens the Account page of Nekos Settings.
+        self.who = Gtk.Button()
+        self.who.get_style_context().add_class("nk-flat")
+        self.who.set_tooltip_text("Change your nickname or picture")
+        self.who.connect("clicked", lambda _b: self.run(["nekos-settings", "account"]))
+        self.who_stamp = None
+        self.show_who()
+        bottom.pack_start(self.who, True, True, 0)
         settings = self.icon_button("emblem-system-symbolic", "Nekos Settings",
                                     lambda _b: self.run(["nekos-settings"]))
         bottom.pack_end(self.session_buttons(), False, False, 0)
@@ -215,9 +221,24 @@ class Menu(Gtk.Window):
             name = ""
         return name or getpass.getuser()
 
-    def avatar(self):
+    def show_who(self):
+        """Your picture and nickname as they are now (Nekos Settings > Account changes them)."""
         face = os.path.expanduser("~/.face")
-        return ui.icon(face if os.path.isfile(face) else "nekos-fox", 30, "nekos-fox")
+        try:
+            stamp = (self.full_name(), os.stat(face).st_mtime_ns)
+        except OSError:
+            stamp = (self.full_name(), 0)
+        if stamp == self.who_stamp:
+            return
+        self.who_stamp = stamp
+        old = self.who.get_child()
+        if old is not None:
+            self.who.remove(old)
+        inner = Gtk.Box(spacing=10)
+        inner.pack_start(ui.avatar(face, 30) if stamp[1] else ui.icon("nekos-fox", 30), False, False, 0)
+        inner.pack_start(label(stamp[0], "nk-head", ellipsize=True), True, True, 0)
+        self.who.add(inner)
+        self.who.show_all()
 
     def icon_button(self, icon_name, tooltip, handler, danger=False):
         button = Gtk.Button()
@@ -471,6 +492,7 @@ class Menu(Gtk.Window):
         self.move(area.x + 2, area.y + area.height - height - 2)
 
     def open(self):
+        self.show_who()
         # The switch in Nekos Settings may have been used since last time.
         show_linux = os.path.exists(LINUX_APPS_FLAG)
         if show_linux != self.show_linux:

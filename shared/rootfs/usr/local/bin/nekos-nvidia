@@ -6,7 +6,15 @@
 #   sudo nekos-nvidia install  install NVIDIA's own driver (asks first)
 #   sudo nekos-nvidia approve  ask again for the driver to be approved (Secure Boot)
 #   sudo nekos-nvidia remove   take the NVIDIA driver off; back to the basic driver
+#   sudo nekos-nvidia panel    add NVIDIA Settings, NVIDIA's control panel, if it is missing
 #   nekos-nvidia status --machine   the same facts as KEY=value lines (for Nekos Settings)
+#
+# Which cards: Debian 13, which Nekos OS is built on, carries NVIDIA's current
+# driver (version 550). That covers the GeForce GTX 750 Ti, the 900 series and
+# everything newer up to the RTX 40 series. NVIDIA's older drivers (for the
+# 600 and 700 series and before) are not in Debian 13 any more, so those cards
+# stay on the open driver that is built in; "install" says so and changes
+# nothing. The card is checked properly before anything is installed.
 #
 # Why a tool for this: on a PC with Secure Boot on (most PCs that came with
 # Windows), the driver is built on the PC and has to be approved once, on a
@@ -23,7 +31,7 @@ PATH=$PATH:/usr/sbin:/sbin
 
 KEY=/var/lib/dkms/mok.pub
 NOTE_NAME="NVIDIA driver - what to do at the blue screen.txt"
-PACKAGES="nvidia-driver nvidia-smi mokutil firmware-nvidia-graphics"
+PACKAGES="nvidia-driver nvidia-smi nvidia-settings mokutil firmware-nvidia-graphics"
 
 say() { printf '%s\n' "$*"; }
 head1() { printf '\n== %s ==\n' "$*"; }
@@ -44,15 +52,40 @@ card_slot() {
     done
     return 1
 }
-# (NEKOS_NVIDIA_PRETEND_CARD=1 lets the steps be tried on a PC without an NVIDIA card.)
+# (NEKOS_NVIDIA_PRETEND_CARD=1 lets the steps be tried on a PC without an NVIDIA card;
+# NEKOS_NVIDIA_PRETEND_NAME="NVIDIA GeForce GT 710" gives that card a model name.)
 has_card() { [ -n "${NEKOS_NVIDIA_PRETEND_CARD:-}" ] || card_slot >/dev/null; }
 card_name() {
     local slot name
+    [ -n "${NEKOS_NVIDIA_PRETEND_NAME:-}" ] && { say "$NEKOS_NVIDIA_PRETEND_NAME"; return; }
     slot=$(card_slot) || { say "NVIDIA graphics card"; return; }
     name=$(lspci -mm -s "$slot" 2>/dev/null | sed -n 's/^[^"]*"[^"]*" "[^"]*" "\([^"]*\)".*/\1/p')
     case $name in *\[*\]*) name=${name#*[}; name=${name%]*} ;; esac
     say "NVIDIA ${name:-graphics card}"
 }
+# Which driver suits the card, going by its model name:
+#   current  NVIDIA's driver in Debian 13 supports it
+#   older    it needs one of NVIDIA's older drivers, which Debian 13 does not have
+#   newer    it is newer than the NVIDIA driver in Debian 13
+#   unknown  cannot tell from the name; "install" finds out
+# This is only for explaining things up front. Before anything is installed the
+# card itself is checked against the driver's own list (nvidia-detect).
+card_support() {
+    local name
+    name=$(card_name)
+    case $name in
+        *"RTX 50"[0-9]0*) say newer ;;
+        *RTX*|*"GTX 16"[0-9]0*|*"GTX 10"[0-9]0*|*"GT 10"[0-9]0*|*"GTX 9"[0-9]0*) say current ;;
+        *"GTX 745"*|*"GTX 750"*|*"TITAN X"*|*"TITAN V"*|*MX[1-5][0-9]0*) say current ;;
+        *"Quadro P"[0-9]*|*"Quadro M"[0-9]*|*"Quadro T"[0-9]*|*"Quadro K"[0-9]*20*) say current ;;
+        *"GTX TITAN"*|*"GTX 7"[0-9]0*|*"GT 7"[0-9]0*|*"GTX 6"[0-9]0*|*"GT 6"[0-9]0*) say older ;;
+        *"GTX 5"[0-9]0*|*"GT 5"[0-9]0*|*"GTX 4"[0-9]0*|*"GT 4"[0-9]0*|*"GTS "[1-4][0-9]0*) say older ;;
+        *"GT 3"[0-9]0*|*"GTX 2"[0-9]0*|*"GT 2"[0-9]0*|*"GeForce "[2-6][0-9]0*|*"GeForce "[6-9][0-9]00*) say older ;;
+        *"Quadro FX"*|*"Quadro NVS"*|*"NVS "[0-9]*|*"ION"*) say older ;;
+        *) say unknown ;;
+    esac
+}
+has_panel() { command -v nvidia-settings >/dev/null 2>&1; }
 driver_in_use() {
     local slot
     slot=$(card_slot) || { say none; return; }
@@ -132,6 +165,8 @@ cmd_status() {
         say "NAME=$(has_card && card_name)"
         say "DRIVER=$(driver_in_use)"
         say "SECUREBOOT=$(secure_boot_on && echo on || echo off)"
+        say "SUPPORT=$(has_card && card_support)"
+        say "PANEL=$(has_panel && echo yes || echo no)"
         return 0
     fi
     if [ "$st" = no-card ]; then
@@ -145,8 +180,16 @@ cmd_status() {
     say ""
     case $st in
         basic)
-            say "The basic open driver is in use. It is fine for the desktop but slow for games."
-            say "To install NVIDIA's own driver:  sudo nekos-nvidia install" ;;
+            case $(card_support) in
+                older)
+                    older_card_note ;;
+                newer)
+                    say "The basic open driver is in use. This card is newer than the NVIDIA driver in"
+                    say "Debian 13. To check whether a driver for it has arrived:  sudo nekos-nvidia install" ;;
+                *)
+                    say "The basic open driver is in use. It is fine for the desktop but slow for games."
+                    say "To install NVIDIA's own driver:  sudo nekos-nvidia install" ;;
+            esac ;;
         not-built)
             say "NVIDIA's driver is installed but was not built for this kernel ($(uname -r))."
             say "The basic driver is used meanwhile. To rebuild it:  sudo nekos-nvidia install"
@@ -161,6 +204,36 @@ cmd_status() {
             say "NVIDIA's own driver is installed and working."
             command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>/dev/null ;;
     esac
+}
+
+older_card_note() {
+    say "This card needs one of NVIDIA's older drivers, and Debian 13 (which Nekos OS"
+    say "is built on) no longer provides those. Nekos OS uses the open driver that is"
+    say "built in: the desktop, video and lighter games work, and there is nothing to"
+    say "install."
+}
+
+# --- NVIDIA Settings, the control panel ------------------------------------------
+cmd_panel() {
+    need_root panel
+    if has_panel; then
+        say "NVIDIA Settings is already installed. It is in the app menu, under Installed apps."
+        return 0
+    fi
+    if ! is_installed; then
+        say "NVIDIA Settings works with NVIDIA's own driver, which is not installed."
+        say "Install the driver first:  sudo nekos-nvidia install"
+        return 1
+    fi
+    head1 "Adding NVIDIA Settings"
+    export DEBIAN_FRONTEND=noninteractive
+    if apt-get update && apt-get install -y nvidia-settings; then
+        say ""
+        say "Done. NVIDIA Settings is in the app menu, under Installed apps."
+    else
+        say "NVIDIA Settings could not be installed. Check the internet connection and try again." >&2
+        return 1
+    fi
 }
 
 # --- approve (Secure Boot) --------------------------------------------------------
@@ -244,8 +317,13 @@ cmd_install() {
         say "$verdict" | sed 's/^/  /'
         if ! say "$verdict" | grep -q 'nvidia-driver package'; then
             say ""
-            say "Debian's current NVIDIA driver does not support this card (it is too old for it,"
-            say "or too new). Nothing was installed; the PC stays on the basic driver."
+            if say "$verdict" | grep -qiE 'only supported|legacy'; then
+                older_card_note
+            else
+                say "The NVIDIA driver in Debian 13 does not support this card: it is newer than"
+                say "that driver, or not a card it knows. The PC stays on the basic driver."
+            fi
+            say "Nothing was installed."
             return 1
         fi
     fi
@@ -317,6 +395,7 @@ case ${1:-status} in
     install) cmd_install ;;
     approve) cmd_approve ;;
     remove) cmd_remove ;;
-    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
+    panel) cmd_panel ;;
+    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) say "Unknown option: $1 (try: nekos-nvidia --help)" >&2; exit 2 ;;
 esac

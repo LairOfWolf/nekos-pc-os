@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Say once, at the first sign-in, which graphics card this PC has and whether
+anything needs doing for it. Started by nekos-session-init.
+
+    gpu-offer           show the note if it has not been shown for this account
+    gpu-offer --again   show it again (it is also in Nekos Settings > Graphics)
+"""
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/local/lib/nekos")
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk  # noqa: E402
+
+import nekos_files as nf  # noqa: E402
+import nekos_gpu as gpu  # noqa: E402
+
+FLAG = os.path.join(GLib.get_user_config_dir(), "nekos", "gpu-offer-set")
+SETTINGS, CLOSE = 1, 2
+
+
+def live_session():
+    try:
+        with open("/proc/cmdline", encoding="utf-8") as fh:
+            return "boot=live" in fh.read().split()
+    except OSError:
+        return False
+
+
+def note(facts, found):
+    """(detail, name of the button that opens the Graphics page, is it the main button)"""
+    state = facts.get("STATE", "no-card")
+    kind = gpu.detected_kind(facts, found)
+    if state == "working":
+        return "NVIDIA's own driver is installed and working. There is nothing to do.", "Graphics settings", False
+    if state == "needs-restart":
+        return "NVIDIA's own driver is installed. Restart the PC to start using it.", "Graphics settings", False
+    if state in ("needs-approval", "not-built"):
+        return ("NVIDIA's own driver is installed but is not in use yet, so the basic driver is used "
+                "meanwhile. Nekos Settings shows how to put that right."), "Set it up now", True
+    if kind == "nvidia-older":
+        return ("It works with the driver that is built into Nekos OS. NVIDIA's older drivers for this card "
+                "are no longer provided, so there is nothing to install."), "Graphics settings", False
+    if kind == "nvidia-newer":
+        return ("It is newer than the NVIDIA driver Nekos OS can install today, so the built-in driver is "
+                "used for now. Nekos Settings can check for a driver whenever you like."), "Graphics settings", False
+    if kind in ("nvidia-current", "nvidia-unknown"):
+        return ("It is running on the basic driver, which is fine for the desktop but slow for games. "
+                "Nekos OS can install NVIDIA's own driver for you: a few minutes and one restart."), \
+            "Set it up now", True
+    if kind in ("amd", "intel"):
+        return "Its driver is part of Nekos OS and already in use. There is nothing to install.", \
+            "Graphics settings", False
+    return None, None, False
+
+
+def main():
+    again = "--again" in sys.argv[1:]
+    if not again and (os.path.exists(FLAG) or live_session()):
+        return 0
+    facts = gpu.nvidia_facts()
+    found = gpu.cards()
+    detail, settings_text, main_is_settings = note(facts, found)
+    if detail:
+        if main_is_settings:
+            buttons = [("Later", CLOSE, None), (settings_text, SETTINGS, "primary")]
+        else:
+            buttons = [(settings_text, SETTINGS, None), ("OK", CLOSE, "primary")]
+        dialog = nf.Dialog(None, "Nekos OS", "This PC has a graphics card: %s" % gpu.main_name(facts, found),
+                           detail, buttons, icon="video-display", width=480)
+        dialog.set_icon_name("nekos-fox")
+        dialog.set_skip_taskbar_hint(True)      # it stays on top; no taskbar button of its own
+        answer = dialog.ask()
+        if answer == SETTINGS:
+            try:
+                subprocess.Popen(["nekos-settings", "graphics"], start_new_session=True)
+            except OSError:
+                pass
+    try:
+        os.makedirs(os.path.dirname(FLAG), exist_ok=True)
+        with open(FLAG, "w", encoding="utf-8") as fh:
+            fh.write("The graphics card note was shown (Nekos Settings > Graphics has the same).\n")
+    except OSError:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

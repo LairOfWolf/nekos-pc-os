@@ -316,11 +316,15 @@ class Menu:
     def sep(self):
         self.pending_sep = True
 
-    def popup(self, event=None, widget=None):
+    def popup(self, event=None, widget=None, below=None):
+        """Open at the mouse pointer, or as a drop-down under the widget `below`."""
         self.menu.show_all()
         if widget is not None:
             self.menu.attach_to_widget(widget, None)
-        if event is not None:
+        if below is not None:
+            self.menu.set_size_request(below.get_allocated_width(), -1)
+            self.menu.popup_at_widget(below, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+        elif event is not None:
             self.menu.popup_at_pointer(event)
         else:
             self.menu.popup_at_pointer(None)

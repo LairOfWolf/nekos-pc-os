@@ -274,6 +274,14 @@ if [ ! -e "$conf/pc-icon-set" ] && [ -r /usr/share/applications/nekos-pc.desktop
     fi
 fi
 
+# Graphics: say once which graphics card this PC has and whether anything
+# needs doing for it (the same is in Nekos Settings > Graphics). Not in the
+# try-out session of the installer; the note itself remembers it was shown.
+if [ ! -e "$conf/gpu-offer-set" ] && [ -x /usr/local/lib/nekos/gpu-offer ] \
+        && ! grep -qw 'boot=live' /proc/cmdline 2>/dev/null; then
+    (sleep 8; /usr/local/lib/nekos/gpu-offer) >/dev/null 2>&1 &
+fi
+
 # Graphics: if the start-up safety net had to fall back to the basic driver
 # (NVIDIA's own is installed but could not be used), say so once per sign-in.
 if [ -r /run/nekos/gpu-fallback ] && command -v notify-send >/dev/null 2>&1; then

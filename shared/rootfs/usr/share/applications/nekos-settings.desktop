@@ -2,7 +2,7 @@
 Version=1.0
 Type=Application
 Name=Nekos Settings
-Comment=Sign-in, ChatGPT, Claude and terminal options, and version information
+Comment=Updates, desktop, your nickname and picture, graphics card, sign-in
 Exec=nekos-settings
 Icon=nekos-fox
 Terminal=false
