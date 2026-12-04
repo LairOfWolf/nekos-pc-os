@@ -7,9 +7,6 @@ window and call apply_css() once.
 import math
 
 import cairo
-import math
-
-import cairo
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -137,61 +134,6 @@ def icon(name, size, fallback="application-x-executable"):
         except GLib.Error:
             continue
     return Gtk.Image()
-
-
-def square_pixbuf(path, size):
-    """The middle of a picture as a square of `size` pixels (the way a profile
-    picture is cut). Raises GLib.Error if the file is not a picture."""
-    _kind, width, height = GdkPixbuf.Pixbuf.get_file_info(path)
-    if not width or not height:
-        raise GLib.Error("not a picture")
-    # Read it small: the shorter side becomes `size`.
-    if width >= height:
-        pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, -1, size, True)
-    else:
-        pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, -1, True)
-    pix = pix.apply_embedded_orientation() or pix
-    width, height = pix.get_width(), pix.get_height()
-    side = min(width, height)
-    if width != height:
-        pix = pix.new_subpixbuf((width - side) // 2, (height - side) // 2, side, side)
-    if side != size:
-        pix = pix.scale_simple(size, size, GdkPixbuf.InterpType.BILINEAR)
-    return pix
-
-
-def avatar(path, size, fallback="nekos-fox"):
-    """A profile picture, `size` pixels across, cut round. A picture with
-    see-through corners (the Nekos fox) is shown as it is."""
-    try:
-        pix = square_pixbuf(path, size)
-    except (GLib.Error, TypeError):
-        return icon(fallback, size)
-    if pix.get_has_alpha() and pix.get_pixels()[3] < 16:
-        return Gtk.Image.new_from_pixbuf(pix)
-    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
-    paint = cairo.Context(surface)
-    paint.arc(size / 2.0, size / 2.0, size / 2.0, 0, 2 * math.pi)
-    paint.clip()
-    Gdk.cairo_set_source_pixbuf(paint, pix, 0, 0)
-    paint.paint()
-    return Gtk.Image.new_from_surface(surface)
-
-
-def dropdown(text, handler, tooltip=None):
-    """A button that shows the current choice with a small arrow; `handler`
-    opens the list. Returns (button, the label to change)."""
-    widget = Gtk.Button()
-    widget.get_style_context().add_class("nk-btn")
-    inner = Gtk.Box(spacing=10)
-    shown = label(text, ellipsize=True)
-    inner.pack_start(shown, True, True, 0)
-    inner.pack_end(Gtk.Image.new_from_icon_name("pan-down-symbolic", Gtk.IconSize.MENU), False, False, 0)
-    widget.add(inner)
-    widget.connect("clicked", handler)
-    if tooltip:
-        widget.set_tooltip_text(tooltip)
-    return widget, shown
 
 
 def square_pixbuf(path, size):
