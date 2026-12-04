@@ -232,6 +232,7 @@ log "Enabling services"
 systemctl enable NetworkManager.service lightdm.service nekos-firstboot.service
 systemctl enable bluetooth.service 2>/dev/null || true
 systemctl enable systemd-timesyncd.service 2>/dev/null || true
+systemctl enable nekos-gpu-fallback.service 2>/dev/null || true
 systemctl set-default graphical.target
 # On a running system (an update): load new or changed service files and
 # permission rules now. Inside an image build these are ignored.
@@ -253,7 +254,9 @@ NEKOS_REVISION="$REVISION"
 NEKOS_PLATFORM="$PLATFORM"
 NEKOS_BUILD_DATE="$(date -u +%Y-%m-%d)"
 EOF
-printf 'Nekos OS %s \\n \\l\n\n' "$VERSION" > /etc/issue
+# The text sign-in screen (seen only when the desktop did not start) says how
+# to get help.
+printf 'Nekos OS %s \\n \\l\n\nIf the desktop did not start: log in here, then type  nekos-rescue\n\n' "$VERSION" > /etc/issue
 
 # --- 8. Platform-specific steps ---------------------------------------------
 if [ -f "$SRC/platform/$PLATFORM/post-install.sh" ]; then

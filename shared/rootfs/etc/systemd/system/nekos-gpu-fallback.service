@@ -1,0 +1,13 @@
+[Unit]
+Description=Nekos OS: make sure a graphics driver is running before the sign-in screen
+Documentation=file:///usr/local/lib/nekos/gpu-fallback
+After=systemd-modules-load.service local-fs.target
+Before=display-manager.service lightdm.service nekos-firstboot.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/nekos/gpu-fallback
+TimeoutStartSec=30
+
+[Install]
+WantedBy=graphical.target

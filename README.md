@@ -58,8 +58,10 @@ Games that support Linux run, and so do many Windows games through Steam
 - Install Nekos OS on the PC itself. In a virtual machine there is no real
   graphics card, so games run badly or not at all.
 - Intel and AMD graphics work as shipped.
-- NVIDIA cards only have the basic open driver for now, which is too slow
-  for most games.
+- NVIDIA cards start on the basic open driver, which is too slow for most
+  games. Install NVIDIA's own driver from **Nekos Settings > Graphics**
+  (or `sudo nekos-nvidia install`). It walks through the one-time Secure
+  Boot approval, and the desktop keeps working if that step is missed.
 - Some online games with anti-cheat refuse to run on Linux at all.
 
 ## The Raspberry Pi version

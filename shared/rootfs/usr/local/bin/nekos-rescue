@@ -1,0 +1,41 @@
+#!/bin/bash
+# Help for when the desktop does not appear and the PC shows a text screen.
+# Log in on that screen, type  nekos-rescue  and pick a number.
+#
+# It only offers things that are safe to try: starting the desktop again,
+# putting the graphics driver right, and restarting the PC.
+say() { printf '%s\n' "$*"; }
+
+nvidia_state=$(nekos-nvidia status --machine 2>/dev/null | sed -n 's/^STATE=//p')
+
+say ""
+say "Nekos OS rescue"
+say "---------------"
+say "The desktop is not running. Your files and settings are safe."
+say ""
+case $nvidia_state in
+    needs-approval)
+        say "Likely cause: the NVIDIA driver is installed but Secure Boot has not approved it"
+        say "(the blue screen at start-up was missed). Choose 2." ;;
+    not-built)
+        say "Likely cause: the NVIDIA driver could not be built for the current kernel."
+        say "Choose 3 to go back to the basic driver." ;;
+esac
+say ""
+say "  1  Start the desktop again"
+if [ -n "$nvidia_state" ] && [ "$nvidia_state" != no-card ] && [ "$nvidia_state" != basic ]; then
+    say "  2  Approve the NVIDIA driver (Secure Boot), then restart"
+    say "  3  Remove the NVIDIA driver and go back to the basic one"
+fi
+say "  4  Restart the PC"
+say "  5  Do nothing"
+say ""
+printf 'Number: '
+read -r choice
+case $choice in
+    1) sudo systemctl restart lightdm ;;
+    2) sudo nekos-nvidia approve ;;
+    3) sudo nekos-nvidia remove ;;
+    4) sudo systemctl reboot ;;
+    *) say "Nothing was changed." ;;
+esac

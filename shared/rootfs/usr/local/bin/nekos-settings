@@ -3,7 +3,7 @@
 specific to Nekos OS, in the Nekos look. The stock Xfce settings stay
 available from the "More settings" page.
 
-    nekos-settings [overview|updates|desktop|signin|more]
+    nekos-settings [overview|updates|desktop|signin|graphics|more]
 """
 import getpass
 import os
@@ -32,6 +32,7 @@ PAGES = (("overview", "Overview", "computer"),
          ("updates", "Updates", "view-refresh"),
          ("desktop", "Desktop", "preferences-desktop"),
          ("signin", "Sign-in", "system-users"),
+         ("graphics", "Graphics", "video-display"),
          ("more", "More settings", "preferences-system"))
 
 # The stock settings programs offered on the "More settings" page:
@@ -67,6 +68,56 @@ def read_kv(path):
     except OSError:
         pass
     return data
+
+
+def read_kv_text(text):
+    data = {}
+    for line in text.splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            data[key] = value
+    return data
+
+
+def graphics_card():
+    """(name, driver) of the PC's graphics card, read from the PCI bus."""
+    base = "/sys/bus/pci/devices"
+    found = []
+    try:
+        for slot in sorted(os.listdir(base)):
+            path = "%s/%s" % (base, slot)
+            try:
+                with open(path + "/class", encoding="utf-8") as fh:
+                    if not fh.read().startswith("0x03"):
+                        continue
+                with open(path + "/boot_vga", encoding="utf-8") as fh:
+                    primary = fh.read().strip() == "1"
+            except OSError:
+                primary = False
+            found.append((not primary, slot, path))
+    except OSError:
+        pass
+    if not found:
+        return "No graphics card found", "none"
+    _order, slot, path = sorted(found)[0]
+    try:
+        driver = os.path.basename(os.readlink(path + "/driver"))
+    except OSError:
+        driver = "none"
+    fields = []
+    line = out(["lspci", "-mm", "-s", slot])
+    inside = line.split('"')
+    fields = inside[1::2]
+    vendor = fields[1] if len(fields) > 2 else ""
+    device = fields[2] if len(fields) > 2 else "Graphics card"
+    if "[" in device and "]" in device:
+        device = device[device.index("[") + 1:device.rindex("]")]
+    for needle, short in (("nvidia", "NVIDIA"), ("advanced micro", "AMD"), ("intel", "Intel"),
+                          ("vmware", "VMware"), ("innotek", "VirtualBox"), ("red hat", "Virtio")):
+        if needle in vendor.lower():
+            vendor = short
+            break
+    return ("%s %s" % (vendor, device)).strip(), driver
 
 
 def memory_text():
@@ -126,7 +177,8 @@ class Settings(Gtk.Window):
         self.stack.set_transition_duration(120)
         self.nav = {}
         builders = {"overview": self.page_overview, "updates": self.page_updates,
-                    "desktop": self.page_desktop, "signin": self.page_signin, "more": self.page_more}
+                    "desktop": self.page_desktop, "signin": self.page_signin,
+                    "graphics": self.page_graphics, "more": self.page_more}
         for key, title, icon_name in PAGES:
             button = Gtk.ToggleButton()
             button.get_style_context().add_class("nk-nav")
@@ -536,6 +588,64 @@ class Settings(Gtk.Window):
             self.busy = False
             return True
         return False
+
+    # --- Graphics -------------------------------------------------------------
+    def page_graphics(self):
+        box = self.page("Graphics", "The graphics card in this PC and the driver it is using.")
+        facts = read_kv_text(out(["nekos-nvidia", "status", "--machine"]))
+        state = facts.get("STATE", "no-card")
+        card = self.card(box)
+        row = Gtk.Box(spacing=16)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        name, driver = graphics_card()
+        text.pack_start(label(name, "nk-head"), False, False, 0)
+        text.pack_start(label("Driver in use: %s" % driver, "nk-dim", "nk-small"), False, False, 0)
+        row.pack_start(ui.icon("video-display", 40), False, False, 0)
+        row.pack_start(text, True, True, 0)
+        card.pack_start(row, False, False, 0)
+
+        messages = {
+            "no-card": ("This card works with the drivers Nekos OS already includes. There is nothing to install.",
+                        None, None),
+            "basic": ("The basic open driver is in use. It is fine for the desktop, but slow for games. "
+                      "NVIDIA's own driver gives full speed.",
+                      "Install the NVIDIA driver...", "install"),
+            "needs-approval": ("NVIDIA's driver is installed, but Secure Boot has not approved it yet, so the "
+                               "basic driver is used meanwhile. Approving takes one restart and a few key presses "
+                               "on a blue screen; the steps are shown first.",
+                               "Approve the driver...", "approve"),
+            "not-built": ("NVIDIA's driver is installed but could not be built for the current kernel, so the "
+                          "basic driver is used meanwhile.",
+                          "Try building it again...", "install"),
+            "needs-restart": ("NVIDIA's driver is installed and ready. Restart the PC to start using it.", None, None),
+            "working": ("NVIDIA's own driver is installed and working.", None, None),
+        }
+        message, action, command = messages.get(state, messages["no-card"])
+        note = self.card(box)
+        note.pack_start(label(message, wrap=True), False, False, 0)
+        buttons = Gtk.Box(spacing=10)
+        if action:
+            buttons.pack_start(ui.button(action, "nk-btn", "nk-primary",
+                                         handler=lambda _b, c=command: self.run_nvidia(c)), False, False, 0)
+        if state not in ("no-card", "basic"):
+            buttons.pack_start(ui.button("Remove the NVIDIA driver...", "nk-btn",
+                                         handler=lambda _b: self.run_nvidia("remove")), False, False, 0)
+        if buttons.get_children():
+            box.pack_start(buttons, False, False, 0)
+        if facts.get("SECUREBOOT") == "on" and state in ("basic", "needs-approval"):
+            box.pack_start(label("Secure Boot is on, so the driver has to be approved once at the next start. "
+                                 "If that step is missed, the desktop still starts on the basic driver.",
+                                 "nk-dim", "nk-small", wrap=True), False, False, 0)
+        return box
+
+    def run_nvidia(self, command):
+        """The driver steps run in a terminal window, where their questions can be answered."""
+        script = "sudo nekos-nvidia %s; printf '\\nPress Enter to close this window.'; read -r _" % command
+        try:
+            subprocess.Popen(["xfce4-terminal", "--disable-server", "--icon=nekos-terminal",
+                              "--title", "Graphics driver", "-x", "sh", "-c", script])
+        except OSError:
+            pass
 
     # --- More settings -------------------------------------------------------
     def page_more(self):

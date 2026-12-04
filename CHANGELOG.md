@@ -6,6 +6,31 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.6 - windows in the middle, and a safe NVIDIA driver (revision `alpha-7`)
+
+Arrives as an update. Sign out and back in afterwards.
+
+- **New windows open in the middle of the screen.** Larger windows used to
+  be tucked into the top-left corner.
+- **NVIDIA driver, without the trap.** On the first real PC, installing
+  NVIDIA's driver by hand left it starting to a text screen: Secure Boot
+  refused the driver, and installing it had switched the basic driver off.
+  Three things now stop that happening to anyone:
+  - **Nekos Settings > Graphics** names the card and the driver in use, and
+    for an NVIDIA card offers **Install the NVIDIA driver**. It checks the
+    card is supported, builds the driver, and undoes everything if a step
+    fails. With Secure Boot on it asks for the one-time approval and shows
+    the blue-screen steps before the restart (and saves them to the desktop).
+    The same from a terminal: `sudo nekos-nvidia install`.
+  - **A start-up safety net.** If NVIDIA's driver is installed but cannot be
+    used (not approved yet, or not rebuilt after a kernel update), Nekos OS
+    loads the basic driver so the desktop still appears, and tells you after
+    sign-in.
+  - **Help on the text screen.** If the desktop ever does not start, the
+    text sign-in screen now says to log in and type `nekos-rescue`, which
+    offers to start the desktop again, approve or remove the NVIDIA driver,
+    or restart.
+
 ## 0.4.5 - dual-boot drives and the GPU (revision `alpha-6`)
 
 Arrives as an update. Sign out and back in afterwards.

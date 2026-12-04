@@ -90,6 +90,11 @@ check "Flathub source is configured" bash -c 'flatpak remotes --system | grep -q
 check "App Store launcher is installed" test -x /usr/local/bin/nekos-appstore
 check "the clock is kept right from the internet" systemctl is-enabled --quiet systemd-timesyncd.service
 check "update can correct a wrong clock" test -x /usr/local/lib/nekos/clock-check
+check "new windows open in the middle" grep -q 'placement_ratio.*"100"' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
+check "NVIDIA driver tool is installed" test -x /usr/local/bin/nekos-nvidia
+check "graphics safety net runs at start-up" systemctl is-enabled --quiet nekos-gpu-fallback.service
+check "text-screen help is installed" test -x /usr/local/bin/nekos-rescue
+check "the text sign-in screen points to the help" grep -q nekos-rescue /etc/issue
 check "internal drives get no desktop icon" grep -q 'show-device-fixed.*"false"' /etc/xdg/nekos/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml
 check "no Flatpak apps are pre-installed besides the App Store" bash -c 'test -z "$(flatpak list --system --app --columns=application 2>/dev/null | grep -v "^io.github.kolunmi.Bazaar$")"'
 check ".deb files open with the apt installer" grep -q 'debian.binary-package=nekos-deb-install.desktop' /etc/xdg/nekos/mimeapps.list

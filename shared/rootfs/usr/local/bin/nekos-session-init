@@ -107,4 +107,24 @@ if [ ! -e "$conf/fixed-drives-set" ] && command -v xfconf-query >/dev/null 2>&1;
     : > "$conf/fixed-drives-set"
 fi
 
+# New windows open in the middle of the screen. Accounts from before 0.4.6
+# have the earlier setting, which put larger windows in the top-left corner.
+if [ ! -e "$conf/placement-set" ] && command -v xfconf-query >/dev/null 2>&1; then
+    xfconf-query -c xfwm4 -p /general/placement_mode -n -t string -s center
+    xfconf-query -c xfwm4 -p /general/placement_ratio -n -t int -s 100
+    : > "$conf/placement-set"
+fi
+
+# Graphics: if the start-up safety net had to fall back to the basic driver
+# (NVIDIA's own is installed but could not be used), say so once per sign-in.
+if [ -r /run/nekos/gpu-fallback ] && command -v notify-send >/dev/null 2>&1; then
+    case $(cat /run/nekos/gpu-fallback) in
+        needs-approval) why="It is installed but Secure Boot has not approved it yet." ;;
+        not-built) why="It could not be built for the current kernel." ;;
+        *) why="It could not be started." ;;
+    esac
+    (sleep 6; notify-send -i nekos-fox -t 0 "The NVIDIA driver is not in use" \
+        "$why The basic driver is used meanwhile, so everything works but games are slow. Open Nekos Settings > Graphics to put it right.") &
+fi
+
 exit 0

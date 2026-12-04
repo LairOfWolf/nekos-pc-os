@@ -1,0 +1,51 @@
+#!/bin/sh
+# Start-up safety net for PCs with an NVIDIA card: make sure SOME graphics
+# driver is running before the sign-in screen starts.
+#
+# Installing NVIDIA's own driver switches the basic open driver (nouveau) off.
+# If NVIDIA's driver then cannot be used, there is no driver at all and the PC
+# starts to a text screen instead of the desktop. That happens when:
+#   - Secure Boot is on and the driver has not been approved yet (the blue
+#     screen at start-up was missed or skipped), or
+#   - a kernel update arrived and the driver could not be rebuilt for it.
+#
+# This runs once at every start, before the sign-in screen. If the PC has an
+# NVIDIA card and NVIDIA's driver is not running and cannot be loaded, it
+# loads the basic driver so the desktop appears, and leaves a note that the
+# desktop shows after sign-in (see nekos-session-init).
+#
+# It changes nothing on disk. Started by nekos-gpu-fallback.service.
+NOTE=/run/nekos/gpu-fallback
+PATH=$PATH:/usr/sbin:/sbin
+
+has_card=no
+for dev in /sys/bus/pci/devices/*; do
+    case $(cat "$dev/class" 2>/dev/null) in
+        0x03*) [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x10de ] && has_card=yes ;;
+    esac
+done
+[ -n "${NEKOS_NVIDIA_PRETEND_CARD:-}" ] && has_card=yes
+[ "$has_card" = yes ] || exit 0
+
+# NVIDIA's driver is not installed: the kernel uses the basic driver by itself.
+dpkg-query -W -f='${Status}' nvidia-kernel-dkms 2>/dev/null | grep -q 'ok installed' || exit 0
+
+# Already running, or it loads fine now: nothing to do.
+[ -d /sys/module/nvidia ] && exit 0
+modprobe nvidia-current 2>/dev/null || modprobe nvidia 2>/dev/null
+[ -d /sys/module/nvidia ] && exit 0
+
+# NVIDIA's driver cannot be used. Say why, and bring up the basic driver.
+reason=driver-failed
+if mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled' \
+        && ! mokutil --test-key /var/lib/dkms/mok.pub 2>/dev/null | grep -q 'already enrolled'; then
+    reason=needs-approval
+elif ! dkms status 2>/dev/null | grep '^nvidia' | grep -F -- "$(uname -r)" | grep -q installed; then
+    reason=not-built
+fi
+mkdir -p /run/nekos
+echo "$reason" > "$NOTE"
+chmod 644 "$NOTE"
+modprobe nouveau 2>/dev/null || true
+logger -t nekos-gpu-fallback "NVIDIA driver not usable ($reason); loaded the basic driver so the desktop can start"
+exit 0

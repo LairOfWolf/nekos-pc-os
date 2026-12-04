@@ -1,0 +1,322 @@
+#!/bin/bash
+# NVIDIA graphics driver for Nekos OS: install it, finish setting it up, or
+# take it off again, without ending up at a text screen.
+#
+#   nekos-nvidia               show the state and what to do next
+#   sudo nekos-nvidia install  install NVIDIA's own driver (asks first)
+#   sudo nekos-nvidia approve  ask again for the driver to be approved (Secure Boot)
+#   sudo nekos-nvidia remove   take the NVIDIA driver off; back to the basic driver
+#   nekos-nvidia status --machine   the same facts as KEY=value lines (for Nekos Settings)
+#
+# Why a tool for this: on a PC with Secure Boot on (most PCs that came with
+# Windows), the driver is built on the PC and has to be approved once, on a
+# blue screen that appears at the next start and waits only ten seconds. If
+# that screen is missed the driver is refused, and because installing it
+# switches the basic driver off, the desktop used not to start at all. This
+# tool walks through the approval, checks every step before going on, and
+# Nekos OS falls back to the basic driver at start-up whenever NVIDIA's cannot
+# be used (see /usr/local/lib/nekos/gpu-fallback).
+set -u
+# dkms is in /usr/sbin, which is not on an ordinary user's PATH; the status is
+# read without administrator rights (by Nekos Settings, for one).
+PATH=$PATH:/usr/sbin:/sbin
+
+KEY=/var/lib/dkms/mok.pub
+NOTE_NAME="NVIDIA driver - what to do at the blue screen.txt"
+PACKAGES="nvidia-driver nvidia-smi mokutil firmware-nvidia-graphics"
+
+say() { printf '%s\n' "$*"; }
+head1() { printf '\n== %s ==\n' "$*"; }
+need_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        say "This needs administrator rights. Run: sudo nekos-nvidia $*" >&2
+        exit 1
+    fi
+}
+
+# --- facts ---------------------------------------------------------------------
+card_slot() {
+    local dev
+    for dev in /sys/bus/pci/devices/*; do
+        case $(cat "$dev/class" 2>/dev/null) in
+            0x03*) [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x10de ] && { basename "$dev"; return 0; } ;;
+        esac
+    done
+    return 1
+}
+# (NEKOS_NVIDIA_PRETEND_CARD=1 lets the steps be tried on a PC without an NVIDIA card.)
+has_card() { [ -n "${NEKOS_NVIDIA_PRETEND_CARD:-}" ] || card_slot >/dev/null; }
+card_name() {
+    local slot name
+    slot=$(card_slot) || { say "NVIDIA graphics card"; return; }
+    name=$(lspci -mm -s "$slot" 2>/dev/null | sed -n 's/^[^"]*"[^"]*" "[^"]*" "\([^"]*\)".*/\1/p')
+    case $name in *\[*\]*) name=${name#*[}; name=${name%]*} ;; esac
+    say "NVIDIA ${name:-graphics card}"
+}
+driver_in_use() {
+    local slot
+    slot=$(card_slot) || { say none; return; }
+    if [ -e "/sys/bus/pci/devices/$slot/driver" ]; then
+        basename "$(readlink "/sys/bus/pci/devices/$slot/driver")"
+    else
+        say none
+    fi
+}
+is_installed() { dpkg-query -W -f='${Status}' nvidia-kernel-dkms 2>/dev/null | grep -q 'ok installed'; }
+# (The kernel version is matched as plain text: it contains "+", as in 6.12.48+deb13-amd64.)
+is_built() { dkms status 2>/dev/null | grep '^nvidia' | grep -F -- "$(uname -r)" | grep -q installed; }
+secure_boot_on() { mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; }
+key_enrolled() { [ -f "$KEY" ] && mokutil --test-key "$KEY" 2>/dev/null | grep -q 'already enrolled'; }
+is_loaded() { [ -d /sys/module/nvidia ]; }
+
+# One word for where things stand.
+state() {
+    if ! has_card; then say no-card
+    elif ! is_installed; then say basic
+    elif ! is_built; then say not-built
+    elif is_loaded; then say working
+    elif secure_boot_on && ! key_enrolled; then say needs-approval
+    else say needs-restart
+    fi
+}
+
+blue_screen_steps() {
+    cat <<'EOF'
+WHAT TO DO AT THE BLUE SCREEN
+
+When the PC restarts, a blue screen appears before Nekos OS starts. It says
+"Press any key to perform MOK management" and waits only TEN SECONDS.
+
+  1. Press any key straight away.
+  2. Press Down to highlight "Enroll MOK", then press Enter.
+     (The top line, "Continue boot", is highlighted first. It skips the
+     approval, so move down before pressing Enter.)
+  3. Press Down to highlight "Continue", then press Enter.
+  4. Press Down to highlight "Yes", then press Enter.
+  5. Type the password you just chose (nothing shows as you type), then Enter.
+  6. "Reboot" is highlighted: press Enter.
+
+If the blue screen is missed, nothing breaks: Nekos OS starts on the basic
+driver and tells you. Open Nekos Settings > Graphics and choose "Approve the
+driver" to get the blue screen again.
+EOF
+}
+
+save_note() {
+    local owner=${SUDO_USER:-} home desktop
+    [ -n "$owner" ] && [ "$owner" != root ] || return 0
+    home=$(getent passwd "$owner" | cut -d: -f6)
+    desktop="$home/Desktop"
+    [ -d "$desktop" ] || return 0
+    blue_screen_steps > "$desktop/$NOTE_NAME"
+    chown "$owner": "$desktop/$NOTE_NAME"
+    say "These steps are also saved on your desktop: \"$NOTE_NAME\""
+    say "Take a photo of them with your phone: the desktop is not there to read at the blue screen."
+}
+
+ask() {     # ask "question" -> 0 for yes
+    local answer
+    [ -n "${NEKOS_NVIDIA_YES:-}" ] && return 0
+    printf '%s [y/N] ' "$1"
+    read -r answer
+    case $answer in y|Y|yes|YES) return 0 ;; *) return 1 ;; esac
+}
+
+# --- status ----------------------------------------------------------------------
+cmd_status() {
+    local st
+    st=$(state)
+    if [ "${1:-}" = --machine ]; then
+        say "STATE=$st"
+        say "CARD=$(has_card && echo yes || echo no)"
+        say "NAME=$(has_card && card_name)"
+        say "DRIVER=$(driver_in_use)"
+        say "SECUREBOOT=$(secure_boot_on && echo on || echo off)"
+        return 0
+    fi
+    if [ "$st" = no-card ]; then
+        say "This PC has no NVIDIA graphics card, so there is nothing to install."
+        say "Its graphics work with the drivers Nekos OS already includes."
+        return 0
+    fi
+    say "Graphics card : $(card_name)"
+    say "Driver in use : $(driver_in_use)"
+    say "Secure Boot   : $(secure_boot_on && echo on || echo off)"
+    say ""
+    case $st in
+        basic)
+            say "The basic open driver is in use. It is fine for the desktop but slow for games."
+            say "To install NVIDIA's own driver:  sudo nekos-nvidia install" ;;
+        not-built)
+            say "NVIDIA's driver is installed but was not built for this kernel ($(uname -r))."
+            say "The basic driver is used meanwhile. To rebuild it:  sudo nekos-nvidia install"
+            say "To take it off instead:              sudo nekos-nvidia remove" ;;
+        needs-approval)
+            say "NVIDIA's driver is installed, but Secure Boot has not been told to trust it yet,"
+            say "so the basic driver is used meanwhile."
+            say "To approve it:  sudo nekos-nvidia approve   (then restart, and follow the blue screen)" ;;
+        needs-restart)
+            say "NVIDIA's driver is installed and ready. Restart the PC to start using it." ;;
+        working)
+            say "NVIDIA's own driver is installed and working."
+            command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>/dev/null ;;
+    esac
+}
+
+# --- approve (Secure Boot) --------------------------------------------------------
+cmd_approve() {
+    need_root approve
+    if ! secure_boot_on; then
+        say "Secure Boot is off on this PC, so the driver needs no approval."
+        return 0
+    fi
+    if key_enrolled; then
+        say "The driver is already approved. If it is not in use yet, restart the PC."
+        return 0
+    fi
+    [ -f "$KEY" ] || { say "The driver's key was not found ($KEY). Run: sudo nekos-nvidia install" >&2; return 1; }
+    head1 "Approving the driver (Secure Boot)"
+    say "Secure Boot only runs drivers it has been told to trust. This PC built the"
+    say "NVIDIA driver itself, so you approve it once, at the next start."
+    say ""
+    say "First choose a password. You type it ONCE more, on the blue screen at the next"
+    say "start, and never need it again. Something simple like 12345678 is fine."
+    say ""
+    if [ -n "${NEKOS_NVIDIA_MOK_PASSWORD:-}" ]; then      # (for automated tests)
+        local hash
+        hash=$(mktemp)
+        mokutil --generate-hash="$NEKOS_NVIDIA_MOK_PASSWORD" > "$hash"
+        mokutil --import "$KEY" --hash-file "$hash"; local rc=$?
+        rm -f "$hash"
+        [ $rc -eq 0 ] || { say "The approval request could not be made." >&2; return 1; }
+    elif ! mokutil --import "$KEY"; then
+        say "The approval request was not made (the two passwords must match). Run this again:" >&2
+        say "  sudo nekos-nvidia approve" >&2
+        return 1
+    fi
+    say ""
+    blue_screen_steps
+    say ""
+    save_note
+    say ""
+    if ask "Restart the PC now?"; then
+        systemctl reboot
+    else
+        say "Restart when you are ready. The blue screen appears at the next start only."
+    fi
+}
+
+# --- install ---------------------------------------------------------------------
+cmd_install() {
+    need_root install
+    if ! has_card; then
+        say "This PC has no NVIDIA graphics card, so there is nothing to install."
+        return 0
+    fi
+    head1 "NVIDIA driver for $(card_name)"
+    say "This installs NVIDIA's own driver from Debian in place of the basic open one."
+    say "It needs the internet, downloads about 400 MB and takes several minutes."
+    if secure_boot_on; then
+        say "Secure Boot is on, so at the end you approve the driver on a blue screen at"
+        say "the next start. The steps are shown before the PC restarts."
+    fi
+    say "If anything goes wrong, the basic driver keeps the desktop working."
+    say ""
+    ask "Install it now?" || { say "Nothing was changed."; return 0; }
+
+    export DEBIAN_FRONTEND=noninteractive
+    head1 "1 of 4  Adding Debian's NVIDIA packages to the sources"
+    [ -x /usr/local/lib/nekos/clock-check ] && /usr/local/lib/nekos/clock-check
+    if ! grep -qE '^deb .* non-free( |$)' /etc/apt/sources.list 2>/dev/null; then
+        cp -n /etc/apt/sources.list /etc/apt/sources.list.before-nvidia
+        sed -i 's/main non-free-firmware/main contrib non-free non-free-firmware/' /etc/apt/sources.list
+    fi
+    if ! apt-get update; then
+        say "The package lists could not be refreshed. Check the internet connection and try again." >&2
+        return 1
+    fi
+
+    head1 "2 of 4  Checking that this card is supported"
+    apt-get install -y nvidia-detect >/dev/null 2>&1
+    if [ -z "${NEKOS_NVIDIA_PRETEND_CARD:-}" ] && command -v nvidia-detect >/dev/null 2>&1; then
+        local verdict
+        verdict=$(nvidia-detect 2>&1)
+        say "$verdict" | sed 's/^/  /'
+        if ! say "$verdict" | grep -q 'nvidia-driver package'; then
+            say ""
+            say "Debian's current NVIDIA driver does not support this card (it is too old for it,"
+            say "or too new). Nothing was installed; the PC stays on the basic driver."
+            return 1
+        fi
+    fi
+
+    head1 "3 of 4  Installing and building the driver (several minutes)"
+    # Headers for the kernel that is running now, and for the ones updates bring.
+    # shellcheck disable=SC2086
+    if ! apt-get install -y "linux-headers-$(uname -r)" linux-headers-amd64 $PACKAGES; then
+        say "" >&2
+        say "The driver could not be installed. Putting the PC back as it was." >&2
+        cmd_remove quiet
+        return 1
+    fi
+    if ! is_built; then
+        dkms autoinstall >/dev/null 2>&1
+    fi
+    if ! is_built; then
+        say "" >&2
+        say "The driver did not build for this kernel ($(uname -r)). Putting the PC back as it was." >&2
+        dkms status >&2
+        cmd_remove quiet
+        return 1
+    fi
+    say "Built for kernel $(uname -r)."
+
+    head1 "4 of 4  Finishing"
+    if secure_boot_on && ! key_enrolled; then
+        cmd_approve
+    else
+        say "Done. Restart the PC to start using the NVIDIA driver."
+        if ask "Restart the PC now?"; then systemctl reboot; fi
+    fi
+}
+
+# --- remove ----------------------------------------------------------------------
+cmd_remove() {
+    need_root remove
+    local quiet=${1:-} list
+    # Everything NVIDIA's driver brought, but not the firmware the basic driver needs.
+    list=$(dpkg-query -W -f='${Package}\n' 2>/dev/null | grep -i nvidia | grep -vx 'firmware-nvidia-graphics')
+    if [ -z "$list" ]; then
+        [ -n "$quiet" ] || say "NVIDIA's driver is not installed. The PC is on the basic driver."
+        return 0
+    fi
+    if [ -z "$quiet" ]; then
+        head1 "Removing the NVIDIA driver"
+        say "The PC goes back to the basic open driver. Your files and settings are not touched."
+        ask "Remove it now?" || { say "Nothing was changed."; return 0; }
+    fi
+    export DEBIAN_FRONTEND=noninteractive
+    # shellcheck disable=SC2086
+    apt-get purge -y $list
+    apt-get install -y firmware-nvidia-graphics >/dev/null 2>&1 || true
+    update-initramfs -u >/dev/null 2>&1 || true
+    rm -f /run/nekos/gpu-fallback
+    # The blue-screen steps saved on the desktop are no longer needed.
+    if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+        rm -f "$(getent passwd "$SUDO_USER" | cut -d: -f6)/Desktop/$NOTE_NAME"
+    fi
+    if [ -z "$quiet" ]; then
+        say ""
+        say "Removed. Restart the PC to go back to the basic driver."
+        if ask "Restart the PC now?"; then systemctl reboot; fi
+    fi
+}
+
+case ${1:-status} in
+    status) cmd_status "${2:-}" ;;
+    install) cmd_install ;;
+    approve) cmd_approve ;;
+    remove) cmd_remove ;;
+    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) say "Unknown option: $1 (try: nekos-nvidia --help)" >&2; exit 2 ;;
+esac
