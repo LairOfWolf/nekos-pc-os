@@ -6,6 +6,21 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.10 - NVIDIA driver fix, smooth taskbar (revision `alpha-11`)
+
+Arrives as an update.
+
+- **NVIDIA driver install fixed for cards like the GTX 950M.** The install
+  step that checks whether `nvidia-detect` recommends a driver was looking
+  for "nvidia-driver package" on a single line, but Debian's `nvidia-detect`
+  now splits that across lines, so the check always failed and said "does
+  not support this card" even when the card was supported. Fixed: the check
+  now matches the package name alone. Mobile GPUs (950M, 960M and similar)
+  and all other supported cards install correctly again.
+- **Smoother taskbar.** Hover and active effects on taskbar buttons (the
+  dock, the fox and the system area) now transition smoothly instead of
+  snapping, matching the Windows 7 glass look more closely.
+
 ## 0.4.9 - Graphics card set-up, nickname and profile picture (revision `alpha-10`)
 
 Arrives as an update. Sign out and back in afterwards (a restart is fine too).

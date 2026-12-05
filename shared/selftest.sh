@@ -120,6 +120,7 @@ check "new windows open in the middle" grep -q 'placement_ratio.*"100"' /etc/xdg
 check "NVIDIA driver tool is installed" test -x /usr/local/bin/nekos-nvidia
 check "the graphics tool reports which driver suits the card" bash -c 'nekos-nvidia status --machine | grep -q "^SUPPORT="'
 check "a GTX 1060 is known to work with the NVIDIA driver" bash -c 'NEKOS_NVIDIA_PRETEND_CARD=1 NEKOS_NVIDIA_PRETEND_NAME="NVIDIA GeForce GTX 1060 6GB" nekos-nvidia status --machine | grep -qx "SUPPORT=current"'
+check "a GTX 950M is known to work with the NVIDIA driver" bash -c 'NEKOS_NVIDIA_PRETEND_CARD=1 NEKOS_NVIDIA_PRETEND_NAME="NVIDIA GeForce GTX 950M" nekos-nvidia status --machine | grep -qx "SUPPORT=current"'
 check "a GT 710 is known to need an older driver" bash -c 'NEKOS_NVIDIA_PRETEND_CARD=1 NEKOS_NVIDIA_PRETEND_NAME="NVIDIA GeForce GT 710" nekos-nvidia status --machine | grep -qx "SUPPORT=older"'
 check "an RTX 5070 is known to be newer than the driver" bash -c 'NEKOS_NVIDIA_PRETEND_CARD=1 NEKOS_NVIDIA_PRETEND_NAME="NVIDIA GeForce RTX 5070" nekos-nvidia status --machine | grep -qx "SUPPORT=newer"'
 check "the graphics card note for the first sign-in is installed" bash -c 'test -x /usr/local/lib/nekos/gpu-offer && grep -q gpu-offer /usr/local/bin/nekos-session-init'

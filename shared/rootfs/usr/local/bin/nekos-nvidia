@@ -10,11 +10,12 @@
 #   nekos-nvidia status --machine   the same facts as KEY=value lines (for Nekos Settings)
 #
 # Which cards: Debian 13, which Nekos OS is built on, carries NVIDIA's current
-# driver (version 550). That covers the GeForce GTX 750 Ti, the 900 series and
-# everything newer up to the RTX 40 series. NVIDIA's older drivers (for the
-# 600 and 700 series and before) are not in Debian 13 any more, so those cards
-# stay on the open driver that is built in; "install" says so and changes
-# nothing. The card is checked properly before anything is installed.
+# driver (version 550). That covers the GeForce GTX 750 Ti, the 900 series
+# (including mobile variants like the GTX 950M) and everything newer up to the
+# RTX 40 series. NVIDIA's older drivers (for the 600 and 700 series and before)
+# are not in Debian 13 any more, so those cards stay on the open driver that is
+# built in; "install" says so and changes nothing. The card is checked properly
+# before anything is installed.
 #
 # Why a tool for this: on a PC with Secure Boot on (most PCs that came with
 # Windows), the driver is built on the PC and has to be approved once, on a
@@ -315,7 +316,7 @@ cmd_install() {
         local verdict
         verdict=$(nvidia-detect 2>&1)
         say "$verdict" | sed 's/^/  /'
-        if ! say "$verdict" | grep -q 'nvidia-driver package'; then
+        if ! say "$verdict" | grep -q 'nvidia-driver'; then
             say ""
             if say "$verdict" | grep -qiE 'only supported|legacy'; then
                 older_card_note
