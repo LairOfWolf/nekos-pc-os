@@ -6,6 +6,27 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.12 - Battery icon, embedded settings, Graphics shortcut (revision `alpha-13`)
+
+Arrives as an update.
+
+- **Battery icon on laptops.** On a laptop the taskbar now shows a
+  battery icon (with charging state) next to the volume icon.  On a
+  desktop PC the icon is left off.  Detection uses
+  `/sys/class/power_supply/BAT*` and runs once at first sign-in.
+- **Settings programs open inside Nekos Settings.** Clicking Display,
+  Appearance, Mouse, Keyboard, Network, Bluetooth, Sound or Power in
+  More Settings now opens that program inside the same window instead
+  of a separate one.  XFCE settings embed via GtkSocket; other
+  programs are reparented into the window automatically.  Press
+  Escape or the Back button to return to the grid.
+- **Graphics shortcut in the app menu.** The Graphics settings page
+  now has its own entry in the Nekos section of the fox menu, in
+  addition to being inside Settings.
+- **Centred version text.** The "Nekos OS / revision / copyright"
+  line at the bottom of the Settings sidebar is now centred instead
+  of left-aligned.
+
 ## 0.4.11 - Slower taskbar slide, multi-GPU, update changelog (revision `alpha-12`)
 
 Arrives as an update.

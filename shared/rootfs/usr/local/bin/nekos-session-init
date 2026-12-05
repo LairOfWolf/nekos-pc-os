@@ -294,6 +294,46 @@ if [ -r /run/nekos/gpu-fallback ] && command -v notify-send >/dev/null 2>&1; the
         "$why The basic driver is used meanwhile, so everything works but games are slow. Open Nekos Settings > Graphics to put it right.") &
 fi
 
+# Battery icon: on a laptop, add the power-manager battery icon to the
+# taskbar so the user can see charge level and charging state.  On a
+# desktop PC (no battery), leave it off.  Run once per account.
+if [ ! -e "$conf/battery-icon-set" ] && command -v xfconf-query >/dev/null 2>&1; then
+    has_battery=0
+    for supply in /sys/class/power_supply/BAT*; do
+        [ -d "$supply" ] && has_battery=1 && break
+    done
+    if [ "$has_battery" = 1 ]; then
+        pq() { xfconf-query -c xfce4-panel "$@" 2>/dev/null; }
+        already=0
+        top=0
+        for prop in $(pq -p /plugins -l | grep -E '^/plugins/plugin-[0-9]+$'); do
+            id=${prop##*-}
+            [ "$id" -gt "$top" ] && top=$id
+            [ "$(pq -p "$prop")" = "power-manager-plugin" ] && already=1
+        done
+        if [ "$already" = 0 ]; then
+            new=$((top + 1))
+            pq -p "/plugins/plugin-$new" -n -t string -s power-manager-plugin
+            pq -p "/plugins/plugin-$new/show-presentation-mode" -n -t bool -s false
+            # Insert it into the first panel, right after the volume icon.
+            ids=$(pq -p /panels/panel-1/plugin-ids | grep -E '^[0-9]+$')
+            set --
+            inserted=0
+            for id in $ids; do
+                set -- "$@" -t int -s "$id"
+                if [ "$inserted" = 0 ] && [ "$(pq -p "/plugins/plugin-$id")" = pulseaudio ]; then
+                    set -- "$@" -t int -s "$new"
+                    inserted=1
+                fi
+            done
+            [ "$inserted" = 0 ] && set -- "$@" -t int -s "$new"
+            pq -p /panels/panel-1/plugin-ids -n -a "$@"
+            (sleep 4; xfce4-panel -r >/dev/null 2>&1) &
+        fi
+    fi
+    : > "$conf/battery-icon-set"
+fi
+
 # Taskbar autohide: if the user has the smooth-slide autohide on, start it.
 _autohide="${XDG_CONFIG_HOME:-$HOME/.config}/nekos/panel-autohide"
 if [ -e "$_autohide" ] && [ -x /usr/local/lib/nekos/panel-slide ]; then

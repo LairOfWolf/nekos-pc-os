@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Graphics
+Comment=Graphics card and driver settings
+Exec=nekos-settings graphics
+Icon=video-display
+Terminal=false
+Categories=Settings;System;
+Keywords=graphics;gpu;nvidia;driver;video;card;
+StartupNotify=true
