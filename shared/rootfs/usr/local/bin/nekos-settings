@@ -475,6 +475,22 @@ class Settings(Gtk.Window):
         self.update_note = label("", "nk-dim", "nk-small", wrap=True)
         box.pack_start(self.update_note, False, False, 0)
 
+        wn_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        wn_card.get_style_context().add_class("nk-card")
+        wn_head = label("What's new in Nekos OS %s:" % self.release.get("NEKOS_VERSION", ""),
+                        "nk-head", "nk-small")
+        wn_head.set_halign(Gtk.Align.START)
+        wn_card.pack_start(wn_head, False, False, 0)
+        wn_body = label("", "nk-dim", "nk-small", wrap=True)
+        wn_body.set_selectable(True)
+        wn_card.pack_start(wn_body, False, False, 0)
+        try:
+            with open("/usr/share/nekos/whats-new", encoding="utf-8") as fh:
+                wn_body.set_text(fh.read().strip())
+            box.pack_start(wn_card, False, False, 0)
+        except OSError:
+            pass
+
         buttons = Gtk.Box(spacing=10)
         self.check_button = ui.button("Check for updates", "nk-btn", handler=self.on_check)
         buttons.pack_start(self.check_button, False, False, 0)

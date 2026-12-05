@@ -303,6 +303,14 @@ if [ ! -e "$conf/battery-icon-set" ] && command -v xfconf-query >/dev/null 2>&1;
         [ -d "$supply" ] && has_battery=1 && break
     done
     if [ "$has_battery" = 1 ]; then
+        # Only add it if the panel plugin is actually installed (the
+        # xfce4-power-manager-plugins package provides it).
+        plugin_ok=0
+        for _d in /usr/share/xfce4/panel/plugins /usr/lib/*/xfce4/panel/plugins; do
+            ls "$_d"/*power-manager* >/dev/null 2>&1 && plugin_ok=1 && break
+        done
+    fi
+    if [ "$has_battery" = 1 ] && [ "$plugin_ok" = 1 ]; then
         pq() { xfconf-query -c xfce4-panel "$@" 2>/dev/null; }
         already=0
         top=0

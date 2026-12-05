@@ -6,6 +6,18 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.13 - Battery fix, what's-new display (revision `alpha-14`)
+
+Arrives as an update.
+
+- **Battery plugin fix.** The battery icon code now checks that the
+  panel plugin is actually installed before adding it to the taskbar.
+  The missing `xfce4-power-manager-plugins` package is added to the
+  package list so new installs have it.
+- **What's new.** The Updates page now shows a "What's new" card with
+  the changes in the installed version, read from
+  `/usr/share/nekos/whats-new`.
+
 ## 0.4.12 - Battery icon, embedded settings, Graphics shortcut (revision `alpha-13`)
 
 Arrives as an update.

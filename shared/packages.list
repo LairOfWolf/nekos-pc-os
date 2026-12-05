@@ -20,6 +20,7 @@ libxfce4ui-utils
 xfce4-appfinder
 xfce4-notifyd
 xfce4-power-manager
+xfce4-power-manager-plugins
 xfce4-whiskermenu-plugin
 xfce4-pulseaudio-plugin
 # The taskbar's dock: pinned apps and open windows as one row of buttons.
