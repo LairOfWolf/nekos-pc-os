@@ -6,6 +6,25 @@ installer image is built when new installs should start from a newer state.
 Revisions are named by stage: `alpha-1`, `alpha-2`, ... then beta, then
 release.
 
+## 0.4.11 - Slower taskbar slide, multi-GPU, update changelog (revision `alpha-12`)
+
+Arrives as an update.
+
+- **Slower taskbar autohide.** The taskbar now slides down and back up at
+  a Windows-like pace (~400 ms) instead of the near-instant XFCE default.
+  A lightweight helper (`panel-slide`) replaces the built-in autohide
+  with smooth sine-eased animation.
+- **Task Manager shows every GPU.** On a PC with both integrated graphics
+  (Intel, AMD) and a dedicated GPU (NVIDIA, AMD discrete), the
+  Performance page now lists each card separately with its own
+  utilisation graph, instead of picking only the primary one.
+- **Update changelog.** When a Nekos OS update is available, the Updates
+  page in Nekos Settings now shows what changed in that update, fetched
+  from the changelog on GitHub.
+- **System updates check button.** A "Check" button on the System row in
+  Nekos Settings > Updates makes it easy to check for Debian package
+  updates at a glance.
+
 ## 0.4.10 - NVIDIA driver fix, smooth taskbar (revision `alpha-11`)
 
 Arrives as an update.

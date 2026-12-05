@@ -239,15 +239,15 @@ GPU_NOTES = {
 }
 
 
-def find_gpu():
-    """The PC's graphics card, read from the PCI bus, so it is found whether or
-    not a driver for it is installed. With more than one, the one the screen
-    started on. Returns None on a machine with no graphics card on the bus."""
+def find_gpus():
+    """Every graphics card in the PC, read from the PCI bus, so each is found
+    whether or not a driver for it is installed. The card the screen started on
+    is first. Returns an empty list on a machine with no graphics card."""
     base = "/sys/bus/pci/devices"
     try:
         slots = sorted(os.listdir(base))
     except OSError:
-        return None
+        return []
     found = []
     for slot in slots:
         path = "%s/%s" % (base, slot)
@@ -260,36 +260,34 @@ def find_gpu():
         found.append({"slot": slot, "path": path, "driver": driver,
                       "primary": read_first(path + "/boot_vga") == "1"})
     if not found:
-        return None
-    gpu = next((g for g in found if g["primary"]), found[0])
-    gpu["others"] = len(found) - 1
+        return []
+    found.sort(key=lambda g: (not g["primary"], g["slot"]))
 
-    vendor, device = "", ""
-    try:
-        out = subprocess.run(["lspci", "-mm", "-s", gpu["slot"]], stdout=subprocess.PIPE,
-                             stderr=subprocess.DEVNULL, text=True, timeout=3).stdout
-        fields = re.findall(r'"([^"]*)"', out)
-        if len(fields) >= 3:
-            vendor, device = fields[1], fields[2]
-    except (OSError, subprocess.SubprocessError):
-        pass
-    brand = next((short for needle, short in GPU_VENDORS if needle in vendor.lower()), vendor)
-    # "GP106 [GeForce GTX 1060 6GB]" -> "GeForce GTX 1060 6GB"
-    model = re.search(r"\[([^\]]+)\]", device)
-    model = model.group(1) if model else device
-    gpu["model"] = model or "Graphics card"
-    gpu["name"] = (" ".join(part for part in (brand, model) if part)
-                   or "Graphics card %s:%s" % (read_first(gpu["path"] + "/vendor")[2:],
-                                               read_first(gpu["path"] + "/device")[2:]))
-
-    driver = gpu["driver"]
-    if driver == "nvidia":
-        version = read_first("/sys/module/nvidia/version")
-        gpu["driver_text"] = ("nvidia " + version) if version else "nvidia"
-    else:
-        gpu["driver_text"] = driver or "none"
-    gpu["note"] = GPU_NOTES.get(driver, "")
-    return gpu
+    for gpu in found:
+        vendor, device = "", ""
+        try:
+            out = subprocess.run(["lspci", "-mm", "-s", gpu["slot"]], stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, text=True, timeout=3).stdout
+            fields = re.findall(r'"([^"]*)"', out)
+            if len(fields) >= 3:
+                vendor, device = fields[1], fields[2]
+        except (OSError, subprocess.SubprocessError):
+            pass
+        brand = next((short for needle, short in GPU_VENDORS if needle in vendor.lower()), vendor)
+        model = re.search(r"\[([^\]]+)\]", device)
+        model = model.group(1) if model else device
+        gpu["model"] = model or "Graphics card"
+        gpu["name"] = (" ".join(part for part in (brand, model) if part)
+                       or "Graphics card %s:%s" % (read_first(gpu["path"] + "/vendor")[2:],
+                                                    read_first(gpu["path"] + "/device")[2:]))
+        driver = gpu["driver"]
+        if driver == "nvidia":
+            version = read_first("/sys/module/nvidia/version")
+            gpu["driver_text"] = ("nvidia " + version) if version else "nvidia"
+        else:
+            gpu["driver_text"] = driver or "none"
+        gpu["note"] = GPU_NOTES.get(driver, "")
+    return found
 
 
 def gpu_stats(gpu):
@@ -335,9 +333,9 @@ class Sampler:
         self.net_down = deque(blank, maxlen=HISTORY)
         self.net_up = deque(blank, maxlen=HISTORY)
         self.temp = deque(blank, maxlen=HISTORY)
-        self.gpu_util = deque(blank, maxlen=HISTORY)
-        self.gpu = find_gpu()
-        self.gpu_stats = gpu_stats(self.gpu) if self.gpu else {}
+        self.gpus = find_gpus()
+        self.gpu_utils = [deque(list(blank), maxlen=HISTORY) for _ in self.gpus]
+        self.gpu_stats_list = [gpu_stats(g) for g in self.gpus]
         self.cores = [0.0] * (psutil.cpu_count() or 1)
         psutil.cpu_percent(percpu=True)
         self.has_temp = read_temperature() is not None
@@ -389,11 +387,10 @@ class Sampler:
         self.net_up.append(max(0.0, (net[1] - self._last_net[1]) / span))
         self._last_net = net
 
-        if self.gpu:
-            # (The NVIDIA figures come from a helper program; ask it every other second.)
-            if self.gpu["driver"] != "nvidia" or self.ticks % 2 == 0:
-                self.gpu_stats = gpu_stats(self.gpu)
-            self.gpu_util.append(self.gpu_stats.get("util") or 0.0)
+        for i, gpu in enumerate(self.gpus):
+            if gpu["driver"] != "nvidia" or self.ticks % 2 == 0:
+                self.gpu_stats_list[i] = gpu_stats(gpu)
+            self.gpu_utils[i].append(self.gpu_stats_list[i].get("util") or 0.0)
 
         if self.has_temp:
             value = read_temperature()
@@ -1032,10 +1029,13 @@ class PerformancePage(Gtk.Box):
              "series": [(sampler.net_down, AMBER), (sampler.net_up, CRIMSON)],
              "maximum": None, "floor": 50 * 1024},
         ]
-        if sampler.gpu:
+        for i, gpu in enumerate(sampler.gpus):
+            multi = len(sampler.gpus) > 1
             self.resources.append(
-                {"key": "gpu", "title": "GPU", "colour": BLUE, "unit": "% Utilisation",
-                 "series": [(sampler.gpu_util, BLUE)], "maximum": 100.0})
+                {"key": "gpu_%d" % i if multi else "gpu", "gpu_index": i,
+                 "title": "GPU %d" % (i + 1) if multi else "GPU",
+                 "colour": BLUE, "unit": "% Utilisation",
+                 "series": [(sampler.gpu_utils[i], BLUE)], "maximum": 100.0})
         if sampler.has_temp:
             self.resources.append(
                 {"key": "temperature", "title": "Temperature", "colour": CRIMSON, "unit": "Processor, °C",
@@ -1121,8 +1121,10 @@ class PerformancePage(Gtk.Box):
         self.cores.set_no_show_all(res["key"] != "cpu")
         legends = {"disk": "<span foreground='#4be3a4'>■</span> Read    <span foreground='#58a6ff'>■</span> Write",
                    "network": "<span foreground='#ffc145'>■</span> Receive    <span foreground='#ff4f6d'>■</span> Send"}
-        if res["key"] == "gpu" and self.sampler.gpu.get("note"):
-            legends["gpu"] = GLib.markup_escape_text(self.sampler.gpu["note"])
+        if res["key"].startswith("gpu"):
+            idx = res.get("gpu_index", 0)
+            if self.sampler.gpus[idx].get("note"):
+                legends[res["key"]] = GLib.markup_escape_text(self.sampler.gpus[idx]["note"])
         self.legend.set_markup(legends.get(res["key"], ""))
         self.legend.set_visible(res["key"] in legends)
         self.legend.set_no_show_all(res["key"] not in legends)
@@ -1202,8 +1204,10 @@ class PerformancePage(Gtk.Box):
                     ", ".join(sampler.nics) or "No connection", fmt_rate(self.graph.scale_top), [
                 ("Receive", fmt_rate(down)), ("Send", fmt_rate(up)),
                 ("Connection", ", ".join(sampler.nics) or "none"), ("IPv4 address", address)])
-        if key == "gpu":
-            gpu, stats = sampler.gpu, sampler.gpu_stats
+        if key.startswith("gpu"):
+            idx = res.get("gpu_index", 0)
+            gpu = sampler.gpus[idx]
+            stats = sampler.gpu_stats_list[idx]
             util = stats.get("util")
             rows = [("Utilisation", ("%d%%" % round(util)) if util is not None else "not reported")]
             if stats.get("mem_total"):
@@ -1212,8 +1216,6 @@ class PerformancePage(Gtk.Box):
             if stats.get("temp") is not None:
                 rows.append(("Temperature", "%d °C" % round(stats["temp"])))
             rows.append(("Driver", gpu["driver_text"]))
-            if gpu["others"]:
-                rows.append(("Other cards", str(gpu["others"])))
             return (("%d%%" % round(util)) if util is not None else gpu["model"],
                     "driver: " + gpu["driver_text"], gpu["name"], "100%", rows)
         rows = [("Now", "%.1f °C" % sampler.temp_now), ("Highest since opened", "%.1f °C" % sampler.temp_max)]

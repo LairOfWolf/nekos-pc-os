@@ -294,4 +294,10 @@ if [ -r /run/nekos/gpu-fallback ] && command -v notify-send >/dev/null 2>&1; the
         "$why The basic driver is used meanwhile, so everything works but games are slow. Open Nekos Settings > Graphics to put it right.") &
 fi
 
+# Taskbar autohide: if the user has the smooth-slide autohide on, start it.
+_autohide="${XDG_CONFIG_HOME:-$HOME/.config}/nekos/panel-autohide"
+if [ -e "$_autohide" ] && [ -x /usr/local/lib/nekos/panel-slide ]; then
+    (sleep 3; /usr/local/lib/nekos/panel-slide) >/dev/null 2>&1 &
+fi
+
 exit 0

@@ -430,10 +430,26 @@ class Settings(Gtk.Window):
             dot = label("●", "nk-dim")
             row.pack_start(dot, False, False, 0)
             row.pack_start(label(title, "nk-head"), False, False, 0)
+            if key == "SYSTEM":
+                btn = ui.button("Check", "nk-btn", handler=self.on_check)
+                btn.set_valign(Gtk.Align.CENTER)
+                row.pack_end(btn, False, False, 0)
             state = label("", "nk-dim", xalign=1.0)
             row.pack_end(state, False, False, 0)
             card.pack_start(row, False, False, 0)
             self.update_rows[key] = (dot, state)
+
+        self.changelog_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.changelog_box.set_margin_top(6)
+        cl_head = label("What's in this update:", "nk-head", "nk-small")
+        cl_head.set_halign(Gtk.Align.START)
+        self.changelog_text = label("", "nk-dim", "nk-small", wrap=True)
+        self.changelog_text.set_selectable(True)
+        self.changelog_box.pack_start(cl_head, False, False, 0)
+        self.changelog_box.pack_start(self.changelog_text, False, False, 0)
+        self.changelog_box.set_no_show_all(True)
+        card.pack_start(self.changelog_box, False, False, 0)
+
         self.update_note = label("", "nk-dim", "nk-small", wrap=True)
         box.pack_start(self.update_note, False, False, 0)
 
@@ -517,6 +533,20 @@ class Settings(Gtk.Window):
             self.set_row("NEKOS", "not checked (connect to GitHub below)", "nk-dim")
         else:
             self.set_row("NEKOS", "could not check", "nk-bad")
+
+        cl_text = ""
+        if nekos == "available":
+            try:
+                with open("/var/lib/nekos/update-changelog", encoding="utf-8") as fh:
+                    cl_text = fh.read().strip()
+            except OSError:
+                pass
+        if cl_text:
+            clean = cl_text.replace("**", "")
+            self.changelog_text.set_text(clean)
+            self.changelog_box.show_all()
+        else:
+            self.changelog_box.hide()
 
         notes = []
         if st.get("RESTART") == "1":
@@ -634,7 +664,8 @@ class Settings(Gtk.Window):
         self.hide_taskbar = self.option(
             card, "Hide the taskbar automatically",
             "It slides away, and comes back when the mouse touches the bottom of the screen.",
-            out(["xfconf-query", "-c", "xfce4-panel", "-p", TASKBAR_HIDE]) == "2", self.on_hide_taskbar, first=True)
+            os.path.exists(os.path.join(GLib.get_user_config_dir(), "nekos", "panel-autohide")),
+            self.on_hide_taskbar, first=True)
         self.linux_apps = self.option(
             card, "Show Linux apps in the app menu",
             "Off: the menu lists the Nekos apps and the apps you installed. On: it also lists the "
@@ -682,9 +713,19 @@ class Settings(Gtk.Window):
         return box
 
     def on_hide_taskbar(self, _switch, state):
-        # 2 = always hidden until the mouse reaches it, 0 = always shown.
-        subprocess.run(["xfconf-query", "-c", "xfce4-panel", "-p", TASKBAR_HIDE, "-n", "-t", "uint",
-                        "-s", "2" if state else "0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        flag = os.path.join(GLib.get_user_config_dir(), "nekos", "panel-autohide")
+        if state:
+            os.makedirs(os.path.dirname(flag), exist_ok=True)
+            with open(flag, "w") as fh:
+                fh.write("")
+            subprocess.Popen(["/usr/local/lib/nekos/panel-slide"],
+                             start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            try:
+                os.remove(flag)
+            except OSError:
+                pass
         return False
 
     def on_linux_apps(self, _switch, state):

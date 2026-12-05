@@ -220,6 +220,35 @@ main() {
         printf '%sInstall with: update%s\n' "$dim" "$off"
     fi
 
+    # Fetch the changelog for an available Nekos update so Settings can show it.
+    local _cl_file="/var/lib/nekos/update-changelog"
+    if [ "$st_nekos" = "available" ] && [ -n "$st_nekos_available" ]; then
+        (
+            _repo="" _branch="" _priv=""
+            # shellcheck disable=SC1091
+            [ -r /etc/nekos/update.conf ] && . /etc/nekos/update.conf
+            _repo=${NEKOS_UPDATE_REPO:-}; _branch=${NEKOS_UPDATE_BRANCH:-main}
+            _priv=${NEKOS_UPDATE_PRIVATE:-yes}
+            if [ -n "$_repo" ]; then
+                {
+                    printf 'header = "Accept: application/vnd.github.raw+json"\n'
+                    printf 'header = "X-GitHub-Api-Version: 2022-11-28"\n'
+                    [ "$_priv" = yes ] && [ -s /etc/nekos/update-token ] && \
+                        printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '[:space:]' < /etc/nekos/update-token)"
+                } | curl -fsSL --connect-timeout 10 -K - \
+                    "https://api.github.com/repos/$_repo/contents/CHANGELOG.md?ref=$_branch" 2>/dev/null \
+                | awk -v rev="$st_nekos_available" '
+                    /^## / { if (found) exit; if (index($0, rev)) { found=1; next } }
+                    found { print }
+                ' > "$_cl_file.tmp" \
+                    && chmod 644 "$_cl_file.tmp" \
+                    && mv -f "$_cl_file.tmp" "$_cl_file"
+            fi
+        ) 2>/dev/null || true
+    else
+        rm -f "$_cl_file" 2>/dev/null || true
+    fi
+
     if [ -n "$status_file" ]; then
         local tmp="$status_file.tmp"
         mkdir -p "$(dirname "$status_file")"
